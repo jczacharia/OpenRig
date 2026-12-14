@@ -31,8 +31,19 @@ moving a block is done on the preset and applies to every scene.
   nothing changed and amber when something did, and a small amber dot sits
   next to the scene name on the Live page (and a • on the web remote) while
   the scene played differs from the saved one. In Scenes mode the Live page
-  has its own **Save** button, which updates the current preset. Playing
+  has its own **Save** button, which updates the current preset, and the
+  top bar has one too on the Rack and in the block editor (next to the
+  preset, lit the same way), so a tweak is saved where it is made. With no
+  preset yet, that key opens the Presets page to name a new one. Playing
   another scene is not a change; a tempo or a new block is.
+- Loading another preset (a tap, a footswitch, a MIDI Program Change, a
+  setlist slot, the web remote) never asks: like a Helix, a Quad Cortex or a
+  Boss GT unit, it switches at once and the unsaved edits of the preset left
+  are dropped. A toast says so (`Edits to "Clean" discarded`, or `Unsaved
+  chain discarded` for a chain never saved) with an **Undo** button for its
+  8 seconds: Undo loads the preset left back with its edits, still unsaved,
+  and the setlist slot it was on. Only the last switch can be undone, and
+  only while the new preset is untouched.
 - The session keeps the scenes as they are kept, not as saved: after a
   restart, edits are still edits, and Discard still drops them.
 - Switching scenes sends only the differences to the audio thread as live
