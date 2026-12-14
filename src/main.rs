@@ -611,6 +611,15 @@ fn main() -> Result<()> {
         headless::install().map_err(|e| anyhow::anyhow!("Headless UI: {e}"))?;
     }
     let app = App::new().map_err(|e| display_failed(&display, e))?;
+    // Desktop development: PEDALBOARD_WINDOW_SIZE=1280x800 opens the window
+    // at the size of another screen
+    if let Some((w, h)) = std::env::var("PEDALBOARD_WINDOW_SIZE")
+        .ok()
+        .and_then(|v| v.split_once('x').map(|(w, h)| (w.parse(), h.parse())))
+        .and_then(|(w, h)| w.ok().zip(h.ok()))
+    {
+        app.window().set_size(slint::LogicalSize::new(w, h));
+    }
 
     // A restore staged before the last quit is swapped in before anything
     // reads the data directory

@@ -1028,24 +1028,32 @@ mod tests {
         assert!(get("/api/backup", &host, "").starts_with("HTTP/1.1 401"));
         let _ = std::fs::create_dir_all(dir.join("presets"));
         let _ = std::fs::write(dir.join("presets").join("Lead.json"), "{}");
-        let download = {
+        // Read as bytes: the body is gzip, not text
+        let download = |path: &str| {
             use std::io::{Read, Write};
             let mut out = Vec::new();
             if let Ok(mut stream) = std::net::TcpStream::connect(("127.0.0.1", port)) {
                 let _ = stream.write_all(
-                    format!("GET /api/backup HTTP/1.1\r\nHost: {host}\r\n{with_cookie}Connection: close\r\n\r\n")
+                    format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{with_cookie}Connection: close\r\n\r\n")
                         .as_bytes(),
                 );
                 let _ = stream.read_to_end(&mut out);
             }
             out
         };
-        let head = String::from_utf8_lossy(&download[..download.len().min(400)]).to_string();
+        let download = |path: &str| {
+            let bytes = download(path);
+            String::from_utf8_lossy(&bytes[..bytes.len().min(400)]).to_string()
+        };
+        let head = download("/api/backup");
         assert!(head.starts_with("HTTP/1.1 200"), "{head}");
         assert!(
             head.contains("attachment; filename=\"openrig-backup-"),
             "{head}"
         );
+        // The link the web page makes for "Include models and plugins"
+        let full = download("/api/backup?full=true");
+        assert!(full.starts_with("HTTP/1.1 200"), "{full}");
         let restored = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = restored.clone();
         remote.set_restore_hook(Box::new(move || flag.store(true, Ordering::Relaxed)));

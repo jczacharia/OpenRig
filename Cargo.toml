@@ -34,6 +34,12 @@ name = "pedalboard-bench"
 path = "src/bin/bench.rs"
 required-features = ["nam"]
 
+# Fender MS-4 footswitch as a MIDI controller (CC 49-52): `pedalboard-ms4`
+[[bin]]
+name = "pedalboard-ms4"
+path = "src/bin/ms4.rs"
+required-features = ["midi"]
+
 [features]
 default = ["winit", "headless", "lv2", "nam", "tone3000", "midi", "update", "store", "rigs-online", "remote"]
 # Desktop window (X11 / Wayland)
