@@ -22,6 +22,8 @@ User-level cargo config: `~/.cargo/config.toml`
 - `just timings`: the same build with a report in target/cargo-timings/.
 - `just sandbox [port]`: second copy, headless, on port 8089, on a temp copy of the data dir (removed on exit), no audio connections. Use it to reproduce crashes or try destructive edits. Never test those in the user's running app.
 - `just claude-chrome [port]`: the copy to drive from Chrome. It is the sandbox (port 8089, temp copy of the data, no audio connections) with live preview and no password for a browser on this machine. Start it once in the background and leave it running; .slint edits need nothing, a Rust change needs it stopped and started again (the data copy is then fresh).
+- `just os-build [key]`: Raspberry Pi 5 image (os/output/rpi5/images/sdcard.img) with the app as it is now and the user's SSH public key on it. Long (docker, Buildroot). The user flashes it.
+- `just os-deploy [pedal]`: build the app alone and install it on the pedal (default `jrig`) as a signed app update, tried for 30 s and rolled back if it does not stay up. Only for a pedal flashed from `os-build` (same key, same OS_ID). It restarts the app there: audio stops for a moment, say so first.
 - `just ci-check`: fmt, clippy, tests. Only before submitting a PR, and only when the user explicitly asks for it. Never run it on your own (it is a second multi-minute build).
 - All recipes export PIPEWIRE_QUANTUM=128/48000 (JACK here is pipewire-jack; it forces buffer/rate for the whole graph while the app runs).
 

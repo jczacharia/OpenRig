@@ -39,7 +39,20 @@ done
 FILES+=("$(sed -n 's/^kernel=//p' "${BINARIES_DIR}/rpi-firmware/config.txt")")
 
 BOOT_FILES=$(printf '\\t\\t\\t"%s",\\n' "${FILES[@]}")
-sed "s|#BOOT_FILES#|${BOOT_FILES}|" "${BOARD_DIR}/genimage.cfg.in" >"${GENIMAGE_CFG}"
+
+# SSH keys for the builder's own cards: authorized_keys beside the update
+# key (os/keys, not in the repository), when there is one, goes on the
+# settings partition, where the first boot reads it (S00storage)
+KEYS_DIR=${PEDALBOARD_UPDATE_KEYS:-${COMMON_DIR}/../../keys}
+SETTINGS_FILES=
+rm -f "${BINARIES_DIR}/authorized_keys"
+if [ -f "${KEYS_DIR}/authorized_keys" ]; then
+	cp -f "${KEYS_DIR}/authorized_keys" "${BINARIES_DIR}/authorized_keys"
+	SETTINGS_FILES='\t\t\t"authorized_keys",'
+	echo "SSH keys on the card: ${KEYS_DIR}/authorized_keys"
+fi
+sed -e "s|#BOOT_FILES#|${BOOT_FILES}|" -e "s|#SETTINGS_FILES#|${SETTINGS_FILES}|" \
+	"${BOARD_DIR}/genimage.cfg.in" >"${GENIMAGE_CFG}"
 
 # Settings partition
 cp -f "${BOARD_DIR}/autoboot.txt" "${BINARIES_DIR}/autoboot.txt"

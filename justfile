@@ -39,6 +39,18 @@ claude-chrome port="8089":
 ms4:
     cargo run --bin pedalboard-ms4
 
+# Build the Raspberry Pi 5 image with the app as it is now and an SSH key on it: os/output/rpi5/images/sdcard.img
+os-build key="~/.ssh/id_ed25519.pub":
+    mkdir -p os/keys
+    cp {{ key }} os/keys/authorized_keys
+    make -C os docker-rpi5-pedalboard-rebuild
+    make -C os docker-rpi5
+
+# Build the app alone and install it on a pedal running an image from `os-build`, as an app update
+os-deploy pedal="jrig":
+    make -C os docker-app-rpi5
+    make -C os install-app-rpi5 PEDAL={{ pedal }}
+
 # The checks CI runs (CONTRIBUTING.md, "Pull requests")
 ci-check:
     cargo fmt --check

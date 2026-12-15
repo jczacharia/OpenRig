@@ -26,6 +26,7 @@ null::sysinit:/bin/ln -sf /proc/self/fd/2 /dev/stderr
 ::respawn:/usr/libexec/pedalboard/hotspot
 # Network MIDI (rtpmidid): only runs when switched on
 ::respawn:/usr/libexec/pedalboard/network-midi
+::respawn:/usr/libexec/pedalboard/ms4
 # mDNS (avahi-daemon): the pedal's name and Network MIDI's session, only
 # while the remote control or Network MIDI is on
 ::respawn:/usr/libexec/pedalboard/mdns

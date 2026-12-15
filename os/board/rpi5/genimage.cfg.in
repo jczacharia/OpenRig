@@ -13,6 +13,7 @@ image settings.vfat {
 		files = {
 			"autoboot.txt",
 			"pedalboard.txt",
+#SETTINGS_FILES#
 		}
 	}
 

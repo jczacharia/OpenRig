@@ -78,7 +78,7 @@ then the image), `app-rpi5` (the app alone, see
 [Try an app change](#try-an-app-change)), `rpi5-clean`. `make -C os help` lists them.
 
 The app is built with `--no-default-features --features
-kms,headless,lv2,nam,tone3000,midi,splash,update,store,rigs-online,remote` (plus
+kms,headless,lv2,nam,tone3000,midi,ms4,splash,update,store,rigs-online,remote` (plus
 `gpio` on the Pi): no X11 / Wayland. Its
 dependencies are vendored from `Cargo.lock` at build time; the image's rustc
 is 1.99 (`RUST_BIN_VERSION` in `os/Makefile`, newer than Buildroot's own),
@@ -159,6 +159,13 @@ sudo dd if=os/output/rpi5/images/sdcard.img of=/dev/sdX bs=4M conv=fsync status=
 ```
 
 The mini PC boots it in UEFI mode, with Secure Boot off.
+
+A Raspberry Pi 5 image built here can carry SSH keys: a file
+`os/keys/authorized_keys` (beside the update key, not in the repository) is
+put on the card's `PEDALBOARD` partition, so the card answers SSH from its
+first boot whatever wrote it. `just os-build` copies a public key there,
+rebuilds the app and builds the image; `just os-deploy` then sends later app
+changes to that pedal as app updates.
 
 ## Settings
 

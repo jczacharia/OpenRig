@@ -22,7 +22,7 @@ PEDALBOARD_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = \
 	--exclude /target --exclude /os/output --exclude /os/.cache \
 	--exclude /os/.ccache --exclude /os/keys --exclude /pedalboard-data
 
-PEDALBOARD_FEATURES = kms,headless,lv2,nam,tone3000,midi,splash,update,store,rigs-online,remote
+PEDALBOARD_FEATURES = kms,headless,lv2,nam,tone3000,midi,ms4,splash,update,store,rigs-online,remote
 ifeq ($(BR2_PACKAGE_PEDALBOARD_GPIO),y)
 PEDALBOARD_FEATURES += gpio
 endif
@@ -90,6 +90,9 @@ define PEDALBOARD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 \
 		$(@D)/target/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-bench \
 		$(TARGET_DIR)/usr/bin/pedalboard-bench
+	$(INSTALL) -D -m 0755 \
+		$(@D)/target/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-ms4 \
+		$(TARGET_DIR)/usr/bin/pedalboard-ms4
 endef
 
 # OpenRig FX, bundled with the app (os/openrig-fx.sh, version pinned in

@@ -1,3 +1,4 @@
+#!/bin/sh
 # Key signing the update bundles and its certificate, which the images
 # trust (/etc/rauc/keyring.pem). Sourced by post-build.sh and
 # make-bundle.sh. Made on first use; keep it: images built with another

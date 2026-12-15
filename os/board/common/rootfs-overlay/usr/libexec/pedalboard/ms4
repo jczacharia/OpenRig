@@ -1,0 +1,27 @@
+#!/bin/sh
+#
+# Fender MS-4 footswitch as MIDI footswitches 1-4 (src/bin/ms4.rs). Run by
+# init and started again when it exits: waits for the serial adapter, then
+# runs pedalboard-ms4 as the pedalboard user until the adapter is unplugged.
+#
+# The adapter is the first line of /data/ms4-port when that file exists,
+# else the ESP-Prog's UART (the default of pedalboard-ms4 too).
+
+port=$(head -n 1 /data/ms4-port 2>/dev/null)
+: "${port:=/dev/serial/by-id/usb-FTDI_Dual_RS232-HS-if01-port0}"
+
+# Not plugged in: look again every 2 s, without a word
+while [ ! -c "$port" ]; do
+	sleep 2
+done
+
+# Its MIDI port needs the sequencer, opened to the audio group
+/usr/libexec/pedalboard/alsa-seq || {
+	sleep 5
+	exit 1
+}
+
+# dialout: the serial port; audio: the sequencer
+/usr/bin/setpriv --reuid=pedalboard --regid=pedalboard --groups audio,dialout \
+	/usr/bin/pedalboard-ms4 "$port" 2>&1 | logger -t ms4
+sleep 1

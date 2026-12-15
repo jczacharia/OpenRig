@@ -255,6 +255,16 @@ as usual. On Linux, while `/dev/snd/seq` is missing or not readable yet (a
 module still loading, udev not done at boot), the app tries again for 2 s
 before giving up.
 
+## Fender MS-4 footswitch
+
+`pedalboard-ms4` (`src/bin/ms4.rs`) reads a Fender MS-4 through a USB serial
+adapter and plays its four buttons as CC 49-52 on a MIDI port of its own,
+"MS-4 Footswitch": footswitches 1-4, with nothing to set up. On a computer,
+run it beside the app (`just ms4`). The OS image starts it by itself when the
+adapter is plugged in (`/usr/libexec/pedalboard/ms4`, logged as `ms4`); the
+adapter is the ESP-Prog's UART, or the path on the first line of
+`/data/ms4-port`.
+
 ## Not supported yet
 
 - MIDI output (sending PC to other gear, MIDI thru), over the network
