@@ -314,6 +314,7 @@ Editor's renderer), both on by default and in the OS image.
 | `PEDALBOARD_DISPLAY` | `auto` | `auto`, `screen` or `remote` (set from `display` by the OS launcher) |
 | `PEDALBOARD_DISPLAY_FAILED` | | Set by the app itself when it starts again headless: the connectors that could not be opened |
 | `PEDALBOARD_REMOTE_PORT` | `80`, then `8080` | Port of the web server |
+| `PEDALBOARD_REMOTE_NO_PASSWORD` | unset | Development only: a browser on the same machine (loopback) is signed in without the password. Other devices still need it |
 | `PEDALBOARD_REMOTE_FRAMES` | `auto` | `png` or `jpeg`: one format for every frame |
 | `PEDALBOARD_REMOTE_STATUS` | unset | File where the app writes its remote control status (read by `pedalboard-report`) |
 

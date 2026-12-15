@@ -386,6 +386,7 @@ What OpenRig does, in more technical detail than the
   Save buttons (Presets page, Live page, and the top bar of the Rack and the
   block editor) and as a dot by the scene name. Loading another preset never
   asks: unsaved edits are dropped with a toast whose Undo brings them back.
+  Clear, on the Presets page, starts an empty chain the same way.
   Scenes are renamed, moved
   (the ones in between shift), copied and cleared from the Live page
   (Edit in Scenes mode); switches and MIDI follow the slots. A setlist maps footswitch

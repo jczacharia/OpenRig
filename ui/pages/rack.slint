@@ -153,9 +153,17 @@ export component PluginRack {
     in-out property <int> list-focus: -1;
     private property <length> list-x;
 
+    // The strip's trash, tapped once: a second tap removes the block
+    private property <bool> remove-armed: false;
+
     changed selected-instance-id => {
         root.page = 0;
         root.list-row = -1;
+        root.remove-armed = false;
+    }
+    // The strip closed (a tap on the rack): the block's id above may stay the same
+    changed selected-index => {
+        root.remove-armed = false;
     }
 
     private property <bool> has-selection: root.selected-index >= 0
@@ -511,6 +519,12 @@ export component PluginRack {
             y: root.height - self.height;
             height: root.strip-height;
             background: Theme.panel;
+            // A tap beside a control stays here instead of clearing the selection
+            TouchArea {
+                clicked => {
+                    root.remove-armed = false;
+                }
+            }
 
             Rectangle {
                 y: 0;
@@ -577,6 +591,7 @@ export component PluginRack {
                             icon: "power";
                             active: !root.sel.bypassed;
                             clicked => {
+                                root.remove-armed = false;
                                 root.toggle-bypass-clicked(root.sel.instance-id);
                             }
                         }
@@ -584,7 +599,31 @@ export component PluginRack {
                             width: Theme.touch-target;
                             icon: "edit";
                             clicked => {
+                                root.remove-armed = false;
                                 root.edit-clicked(root.sel.instance-id);
+                            }
+                        }
+                        // Two taps, as in the block editor: the first turns it red
+                        Button {
+                            width: Theme.touch-target;
+                            icon: "trash";
+                            variant: root.remove-armed ? "danger" : "secondary";
+                            clicked => {
+                                if (root.remove-armed) {
+                                    root.remove-armed = false;
+                                    root.remove-node-clicked(root.sel.instance-id);
+                                    root.selected-index = -1;
+                                } else {
+                                    root.remove-armed = true;
+                                }
+                            }
+                        }
+                        // Disarms by itself
+                        Timer {
+                            interval: 4s;
+                            running: root.remove-armed;
+                            triggered => {
+                                root.remove-armed = false;
                             }
                         }
                     }
@@ -793,6 +832,8 @@ export component PluginRack {
             y: root.height - self.height;
             height: root.panel-height;
             background: Theme.panel;
+            // A tap beside a control stays here instead of clearing the selection
+            TouchArea { }
 
             Rectangle {
                 y: 0;

@@ -2,36 +2,24 @@
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0
 
 // cSpell: ignore SCANOUT
-use drm::control::Device;
 use gbm::AsRaw;
 use i_slint_core::platform::PlatformError;
 
-use crate::drmoutput::{DrmOutput, SharedFd};
-
-struct OwnedFramebufferHandle {
-    handle: drm::control::framebuffer::Handle,
-    device: SharedFd,
-}
-
-impl Drop for OwnedFramebufferHandle {
-    fn drop(&mut self) {
-        self.device.destroy_framebuffer(self.handle).ok();
-    }
-}
+use crate::drmoutput::{DrmOutput, OwnedFramebufferHandle, SharedFd};
 
 pub struct GbmDisplay {
     pub drm_output: DrmOutput,
     gbm_surface: gbm::Surface<OwnedFramebufferHandle>,
     gbm_device: gbm::Device<SharedFd>,
     surface_format: drm::buffer::DrmFourcc,
+    display_takes_modifiers: bool,
 }
 
 impl GbmDisplay {
     pub fn new(drm_output: DrmOutput) -> Result<GbmDisplay, PlatformError> {
         //eprintln!("mode {}/{}", width, height);
 
-        let gbm_device = gbm::Device::new(drm_output.drm_device.clone())
-            .map_err(|e| format!("Error creating gbm device: {e}"))?;
+        let gbm_device = drm_output.create_gbm_device()?;
 
         let surface_format = gbm::Format::Xrgb8888;
 
@@ -45,7 +33,15 @@ impl GbmDisplay {
             )
             .map_err(|e| format!("Error creating gbm surface: {e}"))?;
 
-        Ok(GbmDisplay { drm_output, gbm_surface, gbm_device, surface_format })
+        let display_takes_modifiers = drm_output.takes_modifiers();
+
+        Ok(GbmDisplay {
+            drm_output,
+            gbm_surface,
+            gbm_device,
+            surface_format,
+            display_takes_modifiers,
+        })
     }
 
     pub fn config_template_builder(&self) -> glutin::config::ConfigTemplateBuilder {
@@ -82,36 +78,12 @@ impl super::Presenter for GbmDisplay {
                 .map_err(|err| format!("Could not lock gbm front buffer: {err}"))?
         };
 
-        // Same logic as in drm-rs' `add_planar_framebuffer` function.
-        let flags = if drm::buffer::PlanarBuffer::modifier(&front_buffer)
-            .filter(|modifier| !matches!(modifier, drm::buffer::DrmModifier::Invalid))
-            .is_some()
-        {
-            drm::control::FbCmd2Flags::MODIFIERS
-        } else {
-            drm::control::FbCmd2Flags::empty()
-        };
-
-        let device = &self.drm_output.drm_device;
-        let fb = device
-            .add_planar_framebuffer(&front_buffer, flags)
-            .or_else(|e| {
-                // Some drivers (virtio-gpu, bochs…) take no modifiers at all: a
-                // linear buffer is the implicit layout there, so retry without.
-                let linear = matches!(
-                    drm::buffer::PlanarBuffer::modifier(&front_buffer),
-                    Some(drm::buffer::DrmModifier::Linear)
-                );
-                if linear && !flags.is_empty() {
-                    device.add_planar_framebuffer(
-                        &WithoutModifier(&front_buffer),
-                        drm::control::FbCmd2Flags::empty(),
-                    )
-                } else {
-                    Err(e)
-                }
-            })
-            .map_err(|e| format!("Error adding gbm buffer as framebuffer: {e}"))?;
+        let fb = super::add_framebuffer(
+            &self.drm_output.drm_device,
+            &front_buffer,
+            self.display_takes_modifiers,
+        )
+        .map_err(|e| format!("Error adding gbm buffer as framebuffer: {e}"))?;
 
         front_buffer.set_userdata(OwnedFramebufferHandle {
             handle: fb,
@@ -151,30 +123,5 @@ impl raw_window_handle::HasDisplayHandle for GbmDisplay {
                 gbm_display_handle,
             ))
         })
-    }
-}
-
-/// A buffer presented as having no modifier (implicit layout), for drivers
-/// that refuse framebuffers with modifiers.
-struct WithoutModifier<'a, B>(&'a B);
-
-impl<B: drm::buffer::PlanarBuffer> drm::buffer::PlanarBuffer for WithoutModifier<'_, B> {
-    fn size(&self) -> (u32, u32) {
-        self.0.size()
-    }
-    fn format(&self) -> drm::buffer::DrmFourcc {
-        self.0.format()
-    }
-    fn modifier(&self) -> Option<drm::buffer::DrmModifier> {
-        None
-    }
-    fn pitches(&self) -> [u32; 4] {
-        self.0.pitches()
-    }
-    fn handles(&self) -> [Option<drm::buffer::Handle>; 4] {
-        self.0.handles()
-    }
-    fn offsets(&self) -> [u32; 4] {
-        self.0.offsets()
     }
 }

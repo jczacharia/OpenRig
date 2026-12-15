@@ -8,6 +8,8 @@ use i_slint_core::platform::PlatformError;
 
 pub trait SoftwareBufferDisplay {
     fn size(&self) -> (u32, u32);
+    /// Calls the callback with exactly `pitch * height` bytes, including row padding
+    /// but excluding any allocation padding after the last row.
     fn map_back_buffer(
         &self,
         callback: &mut dyn FnMut(
@@ -21,6 +23,8 @@ pub trait SoftwareBufferDisplay {
     /// order of magnitude slower than reads from regular (cached) memory.
     /// Renderers that read back destination pixels should then render into a
     /// regular buffer and copy the result into the mapped buffer.
+    // Patched: unused when the software display is not built (femtovg alone, as here)
+    #[allow(dead_code)]
     fn is_write_combined_memory(&self) -> bool;
     fn as_presenter(self: Arc<Self>) -> Arc<dyn super::Presenter>;
 }

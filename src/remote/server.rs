@@ -258,15 +258,42 @@ fn signed_in(state: &Shared, headers: &HeaderMap) -> bool {
         && token(headers).is_some_and(|t| state.remote.sessions.check(&t))
 }
 
-async fn session(State(state): State<Shared>, headers: HeaderMap) -> Response {
+async fn session(
+    State(state): State<Shared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let mut signed = signed_in(&state, &headers);
+    // Development: a browser on this machine is signed in without the
+    // password (PEDALBOARD_REMOTE_NO_PASSWORD). Never from another device.
+    let ip = peer(addr);
+    let mut cookie = None;
+    if !signed && ip.is_loopback() && std::env::var_os("PEDALBOARD_REMOTE_NO_PASSWORD").is_some() {
+        if let Ok(token) = state.remote.sessions.create(ip) {
+            tracing::warn!("Remote control: signed in without a password from {ip} (PEDALBOARD_REMOTE_NO_PASSWORD)");
+            cookie = Some(session_cookie(&token));
+            signed = true;
+        }
+    }
     // The name is announced over mDNS anyway: the page offers it before
     // signing in, so the phone app is added with the address that stays
-    Json(serde_json::json!({
-        "signed_in": signed_in(&state, &headers),
+    let mut response = Json(serde_json::json!({
+        "signed_in": signed,
         "name": state.remote.name(),
         "url": state.remote.url(),
     }))
-    .into_response()
+    .into_response();
+    if let Some(v) = cookie.and_then(|c| HeaderValue::from_str(&c).ok()) {
+        response.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    response
+}
+
+fn session_cookie(token: &str) -> String {
+    format!(
+        "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
+        super::auth::SESSION_IDLE.as_secs()
+    )
 }
 
 #[derive(serde::Deserialize)]
@@ -315,10 +342,7 @@ async fn login(
         return refused(StatusCode::INTERNAL_SERVER_ERROR, "Try again");
     };
     tracing::info!("Remote control: device signed in from {ip}");
-    let cookie = format!(
-        "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
-        super::auth::SESSION_IDLE.as_secs()
-    );
+    let cookie = session_cookie(&token);
     let mut response = Json(serde_json::json!({ "signed_in": true })).into_response();
     if let Ok(v) = HeaderValue::from_str(&cookie) {
         response.headers_mut().insert(header::SET_COOKIE, v);

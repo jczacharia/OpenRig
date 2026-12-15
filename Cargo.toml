@@ -88,7 +88,7 @@ lilv = { version = "0.3.1", optional = true }
 # software renderer does not support. Qt is left out (aborts without a display).
 # The backend and the renderer come from the `winit` / `kms` features (without
 # either, the app builds but has no display: tests, headless checks).
-slint = { version = "1.18", default-features = false, features = ["std", "compat-1-18"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-18"] }
 
 # Audio
 jack = "0.14"
@@ -159,7 +159,7 @@ webpki-roots = "1"  # handshake test of src/https.rs (already in ureq)
 tower = { version = "0.5", default-features = false, features = ["util"] }  # router tests of the remote (already in axum)
 
 [build-dependencies]
-slint-build = "1.18"
+slint-build = "1.19"
 cmake = { version = "0.1.54", optional = true }
 
 # The convolution must keep up in real time even in debug builds
@@ -170,6 +170,11 @@ opt-level = 3
 [profile.dev.package.fft-convolver]
 opt-level = 3
 
+# Build scripts and proc macros run optimized: Slint's compiler takes 1 s on
+# ui/ instead of 70 s. Costs one longer first build.
+[profile.dev.build-override]
+opt-level = 3
+
 # Inlining across crates (FFT, DSP, Slint) for the desktop release builds.
 # The OS image builds without it, at opt-level 3: Buildroot sets the profile
 # (os/package/pedalboard/pedalboard.mk)
@@ -177,8 +182,8 @@ opt-level = 3
 lto = "thin"
 
 [patch.crates-io]
-# Slint's KMS backend asks for framebuffer modifiers even where the driver
-# takes none (virtio-gpu in QEMU…): copy that retries without them
+# Slint's KMS backend with fixes not released yet (touch on a rotated
+# screen, no crash without xkb data, DRM card choice): see its PATCHED.md
 i-slint-backend-linuxkms = { path = "third_party/i-slint-backend-linuxkms" }
 
 # Runtime robustness: no panicking shortcuts outside tests (clippy.toml lets

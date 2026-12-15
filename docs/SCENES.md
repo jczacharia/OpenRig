@@ -44,6 +44,10 @@ moving a block is done on the preset and applies to every scene.
   8 seconds: Undo loads the preset left back with its edits, still unsaved,
   and the setlist slot it was on. Only the last switch can be undone, and
   only while the new preset is untouched.
+- **Clear**, on the Presets page, is the same switch to a new chain: empty,
+  saved nowhere (the mono/stereo mode and the tempo stay), with the same
+  toast and Undo. It is greyed when there is nothing to clear (no preset
+  loaded and no block).
 - The session keeps the scenes as they are kept, not as saved: after a
   restart, edits are still edits, and Discard still drops them.
 - Switching scenes sends only the differences to the audio thread as live

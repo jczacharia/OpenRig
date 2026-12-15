@@ -6,7 +6,7 @@ User-level cargo config: `~/.cargo/config.toml`
 
 ## User guide: always check it
 
-- Repo: https://github.com/Siryu6/openrig-doc, cloned at /mnt/data/src/github.com/Siryu6/openrig-doc (if missing: `ghq get -u` that URL). Pages: src/content/docs/**/*.mdx. Read its AGENTS.md before editing there.
+- Repo: https://github.com/jczacharia/openrig-doc (the owner's fork of Siryu6/openrig-doc, branch `jeremy`), cloned at /mnt/data/src/github.com/jczacharia/openrig-doc (if missing: `ghq get -u` that URL). Edit the fork, not the upstream clone. Pages: src/content/docs/**/*.mdx. Read its AGENTS.md before editing there.
 - Read the matching page before answering how a feature works or changing it. Walk through what the page shows before adding your own reasoning, and say which parts are yours.
 - Any code change that alters what a user sees or does must be reflected there, and in docs/ here (CONTRIBUTING.md, "Pull requests"). A change is not done until both match.
 
@@ -17,20 +17,22 @@ User-level cargo config: `~/.cargo/config.toml`
 
 ## Commands (justfile)
 
-- `just run [cargo args]`: run once, with a window.
-- `just watch`: run with a window, restart on changes to src, crates, web, ui.
-- `just watch true`: same, headless. Required to drive the UI from a browser.
-- `just sandbox [port]`: second headless copy on port 8089, on a temp copy of the data dir, no audio connections. Use it to reproduce crashes or try destructive edits. Never test those in the user's running app.
-- `just ci-check`: fmt, clippy, tests. Run before proposing a PR.
+- `just run [cargo args]`: run once, with a window, with Slint live preview. `sandbox`, `watch` and `claude-chrome` all go through it, so there is one build to keep warm.
+- `just watch [cargo args]`: run with a window, restart on changes to src, crates, web. ui/ is not watched: .slint edits reload live.
+- `just timings`: the same build with a report in target/cargo-timings/.
+- `just sandbox [port]`: second copy, headless, on port 8089, on a temp copy of the data dir (removed on exit), no audio connections. Use it to reproduce crashes or try destructive edits. Never test those in the user's running app.
+- `just claude-chrome [port]`: the copy to drive from Chrome. It is the sandbox (port 8089, temp copy of the data, no audio connections) with live preview and no password for a browser on this machine. Start it once in the background and leave it running; .slint edits need nothing, a Rust change needs it stopped and started again (the data copy is then fresh).
+- `just ci-check`: fmt, clippy, tests. Only before submitting a PR, and only when the user explicitly asks for it. Never run it on your own (it is a second multi-minute build).
 - All recipes export PIPEWIRE_QUANTUM=128/48000 (JACK here is pipewire-jack; it forces buffer/rate for the whole graph while the app runs).
 
-Do not add `--features slint/live-preview` or SLINT_LIVE_PREVIEW. Slint 1.18.1's interpreter panics at rtti.rs:260 ("binding was of the wrong type: ()") when an `if`-conditional element in a layout is torn down. Fixed on Slint master, not in 1.19.1. Recheck when Slint is bumped.
+Slint live preview (`SLINT_LIVE_PREVIEW=1` with `--features slint/live-preview`) is used by every justfile recipe that runs the app: a saved .slint file shows in the running app in seconds, with no rebuild. It panicked on Slint 1.18.1 (rtti.rs:260, "binding was of the wrong type: ()", when an `if` element in a layout was torn down); on 1.19.1 it ran without that panic on 2026-12-15 (rack, strip, block editor). If it comes back, note the steps here. A change to a callback or property that Rust uses still needs a rebuild.
 
 ## Driving the UI in Chrome
 
 Setup
-- The Editor tab only exists when the app is headless (`just watch true` or sandbox). With a window there are only Live and Status.
-- Open http://localhost/ (port 80; 8080 fallback; PEDALBOARD_REMOTE_PORT). Use localhost, not the .local name. Ask the user for the remote password; never write it to a file.
+- The Editor tab only exists when the app is headless (PEDALBOARD_DISPLAY=remote: `just sandbox` or `just claude-chrome`). With a window there are only Live and Status.
+- Open http://localhost/ (port 80; 8080 fallback; PEDALBOARD_REMOTE_PORT). Use localhost, not the .local name. Ask the user for the remote password; never write it to a file. `just claude-chrome` (port 8089) needs none: PEDALBOARD_REMOTE_NO_PASSWORD signs in a browser on this machine.
+- First resize the browser window to 1280x800 (resize_window) so screenshot coordinates stay the same from one run to the next.
 - The Editor is one canvas (`canvas#screen`) streamed from the app. No DOM, no accessibility tree: work from screenshots and coordinates.
 
 What works with the normal mouse/keyboard tools
@@ -49,6 +51,7 @@ Hold gestures (move a block, drag to Remove, hold to bypass)
 - The rack re-lays out after every move. Take a new screenshot before the next drag; old coordinates are wrong.
 
 Other ways to remove
+- Block strip (bottom panel of a selected block): trash under the name, two clicks (first turns it red, disarms after 4 s).
 - Block editor: trash button top right, two clicks (arm, then confirm).
 - Split: select it, trash at the right of the bottom panel. Blocks left in its branches go with it; drag out the ones to keep first.
 
