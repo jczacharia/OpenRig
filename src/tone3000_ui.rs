@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
-use slint::{ComponentHandle, Image, Model as _, Rgba8Pixel, SharedPixelBuffer, SharedString};
+use slint::{
+    ComponentHandle, Image, Model as _, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 use tracing::{debug, error, warn};
 
 use pedalboard::plugins::scanner::{self, FileBlock, FileKind};
@@ -20,7 +22,7 @@ use pedalboard::tone3000::library::{self, Filter, List, Model, Tone};
 use pedalboard::tone3000::limiter;
 use pedalboard::tone3000::{self, AuthError, ConnectEvent, Connection, DeviceCode, Settings};
 
-use crate::{job, model, spawn, App, Features, T3kModel, T3kTone, View};
+use crate::{job, model, spawn, App, Features, T3kFilters, T3kModel, T3kTone, View};
 
 /// Tab index of the search results, after the lists
 const SEARCH_TAB: usize = List::ALL.len();
@@ -34,6 +36,9 @@ struct Library {
     browse: usize,
     query: String,
     gear: Option<String>,
+    /// The switches beside the tabs: calibrated tones, verified creators
+    calibrated: bool,
+    verified: bool,
     page: u32,
     tones: Vec<Tone>,
     /// The open tone and its models
@@ -533,6 +538,8 @@ pub fn setup(app: &App, state: &Arc<AppState>) {
             app.set_t3k_error(format!("{e:#}").into());
         }
         state.account_avatar.locked().take();
+        // The lists kept are this account's
+        library::forget_lists();
         apply(&app, &settings);
         crate::show_status(&app, "Disconnected from TONE3000".into());
     });
@@ -611,6 +618,77 @@ fn show_tones(app: &App, shared: &Shared, library: &Library) {
         .map(|t| tone_row(shared, library, t))
         .collect();
     app.set_t3k_tones(model(rows));
+}
+
+/// Add the last `count` tones to the rows shown: the rows already there
+/// stay as they are, so the list does not jump
+fn append_tones(app: &App, shared: &Shared, library: &Library, count: usize) {
+    let rows = app.get_t3k_tones();
+    let Some(rows) = rows.as_any().downcast_ref::<VecModel<T3kTone>>() else {
+        return show_tones(app, shared, library);
+    };
+    let first = library.tones.len().saturating_sub(count);
+    for tone in library.tones.iter().skip(first) {
+        rows.push(tone_row(shared, library, tone));
+    }
+}
+
+/// What a request for the list shown is narrowed to
+fn request_filter(library: &Library, gear: Option<String>) -> Filter {
+    Filter {
+        gear,
+        format: library.target.map(|b| b.kind.format().to_string()),
+        calibrated: library.calibrated,
+        verified: library.verified,
+    }
+}
+
+/// Whether the list at this tab is a search: the account's lists cannot
+/// tell the calibrated tones
+fn searched(tab: usize) -> bool {
+    !matches!(
+        List::ALL.get(tab),
+        Some(List::Favorites | List::Created | List::Downloaded)
+    )
+}
+
+/// Ask the list shown again, from its first page
+fn reload(app: &App, shared: &Shared) {
+    let (tab, gear) = {
+        let library = shared.library.locked();
+        (
+            library.list as i32,
+            library.gear.clone().unwrap_or_default(),
+        )
+    };
+    app.invoke_t3k_load(tab, gear.into(), false);
+}
+
+fn setup_filters(app: &App, shared: &Arc<Shared>) {
+    let filters = app.global::<T3kFilters>();
+
+    let (weak, state) = (app.as_weak(), shared.clone());
+    filters.on_toggle(move |name| {
+        let Some(app) = weak.upgrade() else { return };
+        {
+            let mut library = state.library.locked();
+            match name.as_str() {
+                "calibrated" => library.calibrated = !library.calibrated,
+                "verified" => library.verified = !library.verified,
+                _ => return,
+            }
+        }
+        reload(&app, &state);
+    });
+
+    // Ask TONE3000 again, not the pages kept
+    let (weak, state) = (app.as_weak(), shared.clone());
+    filters.on_refresh(move || {
+        if let Some(app) = weak.upgrade() {
+            library::forget_lists();
+            reload(&app, &state);
+        }
+    });
 }
 
 fn show_models(app: &App, shared: &Shared, library: &Library) {
@@ -895,6 +973,8 @@ fn default_gear(block: Option<&FileBlock>, same_target: bool, current: Option<&s
 }
 
 fn setup_library(app: &App, shared: &Arc<Shared>) {
+    setup_filters(app, shared);
+
     let weak = app.as_weak();
     let state = shared.clone();
     app.on_t3k_open(move |target_id| {
@@ -937,7 +1017,7 @@ fn setup_library(app: &App, shared: &Arc<Shared>) {
         let Some(app) = weak.upgrade() else { return };
         let mut list = usize::try_from(list).unwrap_or(0).min(SEARCH_TAB);
         let gear = (!gear.is_empty()).then(|| gear.to_string());
-        let (page, query, format) = {
+        let (page, query, filter) = {
             let mut library = state.library.locked();
             if list == SEARCH_TAB && library.query.is_empty() {
                 list = library.browse;
@@ -952,9 +1032,16 @@ fn setup_library(app: &App, shared: &Arc<Shared>) {
                 library.page = 0;
                 library.tones.clear();
                 show_tones(&app, &state, &library);
+                let filters = app.global::<T3kFilters>();
+                filters.set_calibrated(library.calibrated);
+                filters.set_verified(library.verified);
+                filters.set_searched(searched(list));
             }
-            let format = library.target.map(|b| b.kind.format());
-            (library.page + 1, library.query.clone(), format)
+            (
+                library.page + 1,
+                library.query.clone(),
+                request_filter(&library, gear.clone()),
+            )
         };
         app.set_t3k_tab(list as i32);
         app.set_t3k_gear(gear.clone().unwrap_or_default().into());
@@ -967,14 +1054,10 @@ fn setup_library(app: &App, shared: &Arc<Shared>) {
 
         let shared = state.clone();
         let work = move |weak: &slint::Weak<App>| {
-            let filter = Filter {
-                gear: gear.as_deref(),
-                format,
-            };
             let result = shared.call(|token| match List::ALL.get(list) {
-                Some(&list) => library::list(token, list, filter, page),
+                Some(&list) => library::list(token, list, &filter, page),
                 // Only sent when the user submits a search
-                None => library::search(token, &query, filter, page),
+                None => library::search(token, &query, &filter, None, page),
             });
             let revoked = matches!(result, Err(AuthError::Revoked));
             if revoked {
@@ -997,9 +1080,10 @@ fn setup_library(app: &App, shared: &Arc<Shared>) {
                     Ok(page) => {
                         let mut library = state.library.locked();
                         library.page = page.page;
+                        let count = page.tones.len();
                         library.tones.extend(page.tones);
                         app.set_t3k_has_more(page.has_more);
-                        show_tones(app, &state, &library);
+                        append_tones(app, &state, &library, count);
                     }
                     Err(e) if !revoked => app.set_t3k_list_error(e.to_string().into()),
                     Err(_) => {}
@@ -1185,6 +1269,27 @@ mod tests {
         assert_eq!(all(None), "All");
         assert_eq!(all(space), "All IRs");
         assert_eq!(all(pedal), "All NAM");
+    }
+
+    #[test]
+    fn asks_for_what_the_switches_and_the_block_say() {
+        let mut library = Library {
+            calibrated: true,
+            ..Library::default()
+        };
+        let asked = request_filter(&library, Some("amp".into()));
+        assert_eq!(asked.gear.as_deref(), Some("amp"));
+        assert_eq!(asked.format, None);
+        assert!(asked.calibrated && !asked.verified);
+        // Opened from a block, only the tones the block loads
+        library.target = file_block(IR_SPACE_URI);
+        library.verified = true;
+        let asked = request_filter(&library, None);
+        assert_eq!(asked.format.as_deref(), Some("ir"));
+        assert!(asked.verified);
+        // Calibrated tones: the searches only (popular, trending, latest, words)
+        let tabs: Vec<bool> = (0..=SEARCH_TAB).map(searched).collect();
+        assert_eq!(tabs, [false, false, false, true, true, true, true]);
     }
 
     #[test]

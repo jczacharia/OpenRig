@@ -1,14 +1,19 @@
 //! The user's TONE3000 library: tone lists, the models of a tone, and model
 //! downloads into `models/Tone3000/`.
 //!
-//! Only what TONE3000 allows OpenRig is used: the bounded list endpoints
-//! (favorited, created, downloaded, trending, latest), the search, sent
-//! when the user submits it, and the downloads of the models the user
+//! Only what TONE3000 allows OpenRig is used: the lists of the account
+//! (favorited, created, downloaded), the search (popular, trending and
+//! latest are searches without words; a page is asked when the user reaches
+//! the end of the one shown), and the downloads of the models the user
 //! picked, one after the other at the pace of `limiter`. Nothing is
-//! prefetched or cached; the creator, license and link of every downloaded
+//! prefetched; a page of a list is kept in memory for `LIST_KEPT`, so that
+//! going back to a list does not ask for it again; the creator, license and link of every downloaded
 //! tone are kept in a `tone.json` next to its files.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -16,6 +21,7 @@ use tracing::warn;
 
 use super::auth::{agent, get_json, AuthError};
 use crate::plugins::scanner::{FileKind, TONE_INFO_FILE, TONE_PICTURE_FILE};
+use crate::sync::MutexExt;
 
 pub use crate::tone_info::{file_name, gear_label, FOLDER, GEARS};
 use crate::tone_info::{model_file, tone_folder, ModelInfo, ToneInfo};
@@ -28,34 +34,54 @@ pub const PAGE_SIZE: u32 = 25;
 pub enum List {
     Favorites,
     Created,
+    /// Downloaded with the account, from any app or tone3000.com
     Downloaded,
+    Popular,
     Trending,
     Latest,
 }
 
 impl List {
-    pub const ALL: [List; 5] = [
+    pub const ALL: [List; 6] = [
         List::Favorites,
         List::Created,
         List::Downloaded,
+        List::Popular,
         List::Trending,
         List::Latest,
     ];
 
-    fn path(self) -> &'static str {
+    /// The account's lists have an endpoint each. The others are searches
+    /// without words, in an order: the trending and latest endpoints stop
+    /// at 10 tones and take no filter
+    fn source(self) -> Result<&'static str, Sort> {
         match self {
-            List::Favorites => "/tones/favorited",
-            List::Created => "/tones/created",
-            List::Downloaded => "/tones/downloaded",
-            List::Trending => "/tones/trending",
-            List::Latest => "/tones/latest",
+            List::Favorites => Ok("/tones/favorited"),
+            List::Created => Ok("/tones/created"),
+            List::Downloaded => Ok("/tones/downloaded"),
+            List::Popular => Err(Sort::Popular),
+            List::Trending => Err(Sort::Trending),
+            List::Latest => Err(Sort::Newest),
         }
     }
+}
 
-    /// Trending and latest are a single short list; latest ignores the gear
-    /// filter, so it is applied here
-    fn paginated(self) -> bool {
-        matches!(self, List::Favorites | List::Created | List::Downloaded)
+/// Order of a search without words (with words: the best match first)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    Trending,
+    Popular,
+    Newest,
+}
+
+impl Sort {
+    /// API value
+    fn id(self) -> &'static str {
+        match self {
+            Sort::Trending => "trending",
+            Sort::Popular => "downloads-all-time",
+            Sort::Newest => "newest",
+        }
     }
 }
 
@@ -64,6 +90,8 @@ pub struct Creator {
     pub username: String,
     #[serde(default)]
     pub avatar_url: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub is_verified: bool,
 }
 
 /// A tone (a capture pack: one or more models of a piece of gear)
@@ -193,7 +221,7 @@ impl Model {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct ListResponse<T> {
     data: Vec<T>,
     #[serde(default)]
@@ -209,49 +237,68 @@ pub struct Page {
     pub has_more: bool,
 }
 
-/// What a list or a search is narrowed to (API values, `None` for all)
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Filter<'a> {
-    pub gear: Option<&'a str>,
+/// What a list or a search is narrowed to (API values, nothing set for all)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Filter {
+    pub gear: Option<String>,
     /// Format a block can load ("nam", "ir"), when opened from one
-    pub format: Option<&'a str>,
+    pub format: Option<String>,
+    /// Tones with a calibrated model: the search only, a tone does not say it
+    pub calibrated: bool,
+    /// Tones of verified creators
+    pub verified: bool,
 }
 
-impl Filter<'_> {
-    /// Whether `tone` passes: the lists ignore some filters, so the answer
-    /// is filtered here too
+impl Filter {
+    /// Whether `tone` passes: the account's lists only filter by gear, so
+    /// the answer is filtered here too
     pub fn keeps(&self, tone: &Tone) -> bool {
-        self.gear.is_none_or(|g| tone.gear == g) && self.format.is_none_or(|f| tone.format == f)
+        self.gear.as_ref().is_none_or(|g| tone.gear == *g)
+            && self.format.as_ref().is_none_or(|f| tone.format == *f)
+            && (!self.verified || tone.user.as_ref().is_some_and(|u| u.is_verified))
     }
 }
 
-/// Fetch one page of `list`, narrowed by `filter`. The list endpoints
-/// only filter by gear: the format is filtered here.
-pub fn list(token: &str, list: List, filter: Filter, page: u32) -> Result<Page, AuthError> {
-    let gear = filter.gear;
-    let mut path = format!("{}?page={page}", list.path());
-    if list.paginated() {
-        path += &format!("&page_size={PAGE_SIZE}");
+/// How long a page of a list is kept: going back and forth between lists
+/// and gears does not ask TONE3000 again, a list left for longer is fresh
+const LIST_KEPT: Duration = Duration::from_secs(5 * 60);
+
+/// Pages of lists asked lately, by request path: when, and the answer
+static LISTS: LazyLock<Mutex<Kept>> = LazyLock::new(Mutex::default);
+type Kept = HashMap<String, (Instant, ListResponse<Tone>)>;
+
+/// Forget the pages kept: the lists are asked again (refresh, another account)
+pub fn forget_lists() {
+    LISTS.locked().clear();
+}
+
+/// A page of tones, from the ones kept when it was asked lately
+fn tones(token: &str, path: &str) -> Result<ListResponse<Tone>, AuthError> {
+    {
+        let mut lists = LISTS.locked();
+        lists.retain(|_, (asked, _)| asked.elapsed() < LIST_KEPT);
+        if let Some((_, page)) = lists.get(path) {
+            return Ok(page.clone());
+        }
     }
-    if let Some(gear) = gear {
+    let page: ListResponse<Tone> = get_json(token, path)?;
+    LISTS
+        .locked()
+        .insert(path.to_string(), (Instant::now(), page.clone()));
+    Ok(page)
+}
+
+/// Fetch one page of `list`, narrowed by `filter`
+pub fn list(token: &str, list: List, filter: &Filter, page: u32) -> Result<Page, AuthError> {
+    let path = match list.source() {
+        Ok(path) => path,
+        Err(sort) => return search(token, "", filter, Some(sort), page),
+    };
+    let mut path = format!("{path}?page={page}&page_size={PAGE_SIZE}");
+    if let Some(gear) = &filter.gear {
         path += &format!("&gear={}", encode(gear));
     }
-    let response: ListResponse<Tone> = get_json(token, &path)?;
-    let mut tones = response.data;
-    tones.retain(|t| filter.keeps(t));
-    let page = response.page.unwrap_or(page);
-    let has_more = list.paginated() && page < response.total_pages.unwrap_or(0);
-    Ok(Page {
-        tones,
-        page,
-        has_more,
-    })
-}
-
-/// One page of the tones matching `query`, narrowed by `filter`
-pub fn search(token: &str, query: &str, filter: Filter, page: u32) -> Result<Page, AuthError> {
-    let path = search_path(query, filter, page);
-    let response: ListResponse<Tone> = get_json(token, &path)?;
+    let response = tones(token, &path)?;
     let mut tones = response.data;
     tones.retain(|t| filter.keeps(t));
     let page = response.page.unwrap_or(page);
@@ -262,17 +309,39 @@ pub fn search(token: &str, query: &str, filter: Filter, page: u32) -> Result<Pag
     })
 }
 
-fn search_path(query: &str, filter: Filter, page: u32) -> String {
+/// One page of the tones matching `query`, narrowed by `filter`, in the
+/// order of `sort` (`None`: best match with words, trending without)
+pub fn search(
+    token: &str,
+    query: &str,
+    filter: &Filter,
+    sort: Option<Sort>,
+    page: u32,
+) -> Result<Page, AuthError> {
+    let response = tones(token, &search_path(query, filter, sort, page))?;
+    let page = response.page.unwrap_or(page);
+    Ok(Page {
+        tones: response.data,
+        page,
+        has_more: page < response.total_pages.unwrap_or(0),
+    })
+}
+
+fn search_path(query: &str, filter: &Filter, sort: Option<Sort>, page: u32) -> String {
     let mut path = format!(
         "/tones/search?query={}&page={page}&page_size={PAGE_SIZE}",
         encode(query.trim())
     );
-    if let Some(gear) = filter.gear {
-        path += &format!("&gears={}", encode(gear));
-    }
-    if let Some(format) = filter.format {
-        path += &format!("&format={}", encode(format));
-    }
+    let mut add = |name: &str, value: &str| {
+        if !value.is_empty() {
+            path += &format!("&{name}={}", encode(value));
+        }
+    };
+    add("sort", sort.map(Sort::id).unwrap_or_default());
+    add("gears", filter.gear.as_deref().unwrap_or_default());
+    add("format", filter.format.as_deref().unwrap_or_default());
+    add("calibrated", if filter.calibrated { "true" } else { "" });
+    add("verified", if filter.verified { "true" } else { "" });
     path
 }
 
@@ -580,7 +649,7 @@ mod tests {
         assert!(tone.supported());
         assert_eq!(tone.image(), Some("https://api.tone3000.com/i.jpg"));
         assert_eq!(tone.avatar(), Some("https://api.tone3000.com/a.jpg"));
-        // Trending / latest answer without pagination fields
+        // An answer without pagination fields has no next page
         let short: ListResponse<Tone> = serde_json::from_str(r#"{"data":[]}"#).unwrap();
         assert_eq!(short.total_pages, None);
     }
@@ -591,25 +660,79 @@ mod tests {
         spring.gear = "outboard".into();
         let all = Filter::default();
         let irs = Filter {
-            gear: None,
-            format: Some("ir"),
+            format: Some("ir".into()),
+            ..Filter::default()
         };
         let pedals = Filter {
-            gear: Some("pedal"),
-            format: Some("nam"),
+            gear: Some("pedal".into()),
+            format: Some("nam".into()),
+            ..Filter::default()
         };
         assert!(all.keeps(&spring));
         assert!(irs.keeps(&spring));
         assert!(!irs.keeps(&tone("nam")));
         assert!(!pedals.keeps(&spring));
         assert_eq!(
-            search_path("spring", irs, 1),
+            search_path("spring", &irs, None, 1),
             "/tones/search?query=spring&page=1&page_size=25&format=ir"
         );
         assert_eq!(
-            search_path("klon", pedals, 2),
-            "/tones/search?query=klon&page=2&page_size=25&gears=pedal&format=nam"
+            search_path("klon", &pedals, Some(Sort::Newest), 2),
+            "/tones/search?query=klon&page=2&page_size=25&sort=newest&gears=pedal&format=nam"
         );
+    }
+
+    #[test]
+    fn searches_in_an_order_with_the_switches() {
+        // The parameters tone3000.com sends for the same choices
+        let filter = Filter {
+            gear: Some("amp-cab".into()),
+            format: Some("nam".into()),
+            calibrated: true,
+            verified: true,
+        };
+        assert_eq!(
+            search_path("", &filter, Some(Sort::Popular), 1),
+            "/tones/search?query=&page=1&page_size=25&sort=downloads-all-time&gears=amp-cab\
+             &format=nam&calibrated=true&verified=true"
+        );
+        // The account's lists are filtered here: verified creators only
+        let verified = Filter {
+            verified: true,
+            ..Filter::default()
+        };
+        let mut jcm: Tone = serde_json::from_str(
+            r#"{"id":1,"title":"JCM","user":{"username":"2dor","is_verified":true}}"#,
+        )
+        .unwrap();
+        assert!(verified.keeps(&jcm));
+        jcm.user = None;
+        assert!(!verified.keeps(&jcm));
+        assert!(Filter::default().keeps(&jcm));
+    }
+
+    #[test]
+    fn keeps_the_pages_asked_lately() {
+        let page = ListResponse {
+            data: vec![tone("nam")],
+            page: Some(1),
+            total_pages: Some(3),
+        };
+        LISTS
+            .locked()
+            .insert("/kept".into(), (Instant::now(), page.clone()));
+        // No request is sent for a page kept: the token is not even looked at
+        let kept = tones("", "/kept").map(|p| p.data.len());
+        assert!(matches!(kept, Ok(1)));
+        // Too old: dropped at the next look
+        if let Some(long_ago) = Instant::now().checked_sub(LIST_KEPT) {
+            let mut lists = LISTS.locked();
+            lists.insert("/old".into(), (long_ago, page));
+            lists.retain(|_, (asked, _)| asked.elapsed() < LIST_KEPT);
+            assert!(!lists.contains_key("/old"));
+        }
+        forget_lists();
+        assert!(LISTS.locked().is_empty());
     }
 
     #[test]

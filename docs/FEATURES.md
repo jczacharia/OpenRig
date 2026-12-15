@@ -280,7 +280,14 @@ What OpenRig does, in more technical detail than the
   **TONE3000 library** (menu ⋮, or the T3K Browse button of a block)
   lists your favorites, your own and downloaded tones, and the trending /
   latest ones, and searches TONE3000 (sent when the search is submitted), by gear, each with its picture, format and creator (avatar
-  and username), following the TONE3000 design requirements. Pictures are
+  and username), following the TONE3000 design requirements. The popular,
+  trending and latest lists are searches without words, in that order.
+  Two switches beside the tabs keep the tones of verified creators, and
+  (searches only) the tones with a calibrated model. The next page of a
+  list is asked when its end is reached. A page is kept in memory for 5
+  minutes, so going back to a list does not ask for it again; the refresh
+  button asks again. When TONE3000 answers that it had too many requests,
+  the list says so and "Try again" asks again. Pictures are
   fetched when shown and kept in memory only. A tone's models are shown
   25 per page, with "Select all" for the page shown (25 models ticked at
   most, as TONE3000 asks). The models you tick are

@@ -6,6 +6,71 @@ import { VirtualKeyboard } from "../components/virtual_keyboard.slint";
 
 export { T3kTone, T3kModel }
 
+// The switches beside the tabs, set by Rust (`app.global::<T3kFilters>()`)
+export global T3kFilters {
+    in-out property <bool> calibrated: false;    // tones with a calibrated model
+    in-out property <bool> verified: false;      // tones of verified creators
+    // The list shown is a search: the account's lists cannot tell calibrated tones
+    in-out property <bool> searched: false;
+
+    callback toggle(string);          // "calibrated" | "verified"
+    callback refresh();               // ask TONE3000 again, not the pages kept
+}
+
+// Search box: shows the words searched; the keyboard opens on a tap
+component SearchField inherits Rectangle {
+    in property <string> text;
+    in property <string> placeholder;
+    in property <bool> active: false;
+    callback clicked();
+    callback cleared();
+
+    height: 40px;
+    border-radius: Theme.radius-md;
+    background: Theme.display;
+    border-width: 1px;
+    border-color: root.active || root.text != "" ? Theme.accent : Theme.border;
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-xs;
+        spacing: Theme.space-sm;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                name: "search";
+                size: 16px;
+                color: Theme.text-muted;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text != "" ? root.text : root.placeholder;
+            color: root.text != "" ? Theme.text-primary : Theme.text-muted;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.text != "": Rectangle {
+            width: 36px;
+            Icon {
+                name: "close";
+                size: 14px;
+                color: Theme.text-secondary;
+            }
+            TouchArea {
+                clicked => {
+                    root.cleared();
+                }
+            }
+        }
+    }
+}
+
 // TONE3000 library: the user's favorites / own / downloaded tones and the
 // trending / latest lists, and a search sent when submitted, filtered by gear.
 // Opening a tone lists its models: the user ticks the ones to download, then
@@ -14,7 +79,7 @@ export { T3kTone, T3kModel }
 // signed-in account in the header, each tone with its picture, gear, format
 // and creator (avatar and username).
 export component Tone3000View inherits Rectangle {
-    in property <int> tab: 0;                        // index in tab-names, 5 = search results
+    in property <int> tab: 0;                        // index in tab-names, 6 = search results
     in property <string> query: "";
     in property <string> gear: "";                   // API value, "" = all
     in property <[T3kTone]> tones: [];
@@ -56,7 +121,7 @@ export component Tone3000View inherits Rectangle {
     callback use-model(string);                      // relative path
     callback add-model(string, string);              // block URI, relative path
 
-    private property <[string]> tab-names: ["Favorites", "My tones", "Downloaded", "Trending", "Latest"];
+    private property <[string]> tab-names: ["Favorites", "My tones", "Downloaded", "Popular", "Trending", "Latest"];
     private property <length> row-height: 64px;
     private property <bool> searching: false;
     private property <string> draft: "";
@@ -77,52 +142,17 @@ export component Tone3000View inherits Rectangle {
                     height: 20px;
                 }
             }
-            Rectangle {
+            SearchField {
                 horizontal-stretch: 1;
-                height: 40px;
-                border-radius: Theme.radius-md;
-                background: Theme.display;
-                border-width: 1px;
-                border-color: root.searching || root.query != "" ? Theme.accent : Theme.border;
-                TouchArea {
-                    clicked => {
-                        root.draft = root.query;
-                        root.searching = true;
-                    }
+                text: root.query;
+                placeholder: "Search TONE3000";
+                active: root.searching;
+                clicked => {
+                    root.draft = root.query;
+                    root.searching = true;
                 }
-                HorizontalLayout {
-                    padding-left: Theme.space-md;
-                    padding-right: Theme.space-xs;
-                    spacing: Theme.space-sm;
-                    VerticalLayout {
-                        alignment: center;
-                        Icon {
-                            name: "search";
-                            size: 16px;
-                            color: Theme.text-muted;
-                        }
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: root.query != "" ? root.query : "Search TONE3000";
-                        color: root.query != "" ? Theme.text-primary : Theme.text-muted;
-                        font-size: Theme.font-small;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                    if root.query != "": Rectangle {
-                        width: 36px;
-                        Icon {
-                            name: "close";
-                            size: 14px;
-                            color: Theme.text-secondary;
-                        }
-                        TouchArea {
-                            clicked => {
-                                root.search("");
-                            }
-                        }
-                    }
+                cleared => {
+                    root.search("");
                 }
             }
             if root.username != "": VerticalLayout {
@@ -143,12 +173,44 @@ export component Tone3000View inherits Rectangle {
             }
         }
 
-        Segmented {
+        HorizontalLayout {
             height: Theme.touch-target;
-            options: root.tab-names;
-            current-index: root.tab;
-            activated(i) => {
-                root.load(i, root.gear);
+            spacing: Theme.space-sm;
+            Segmented {
+                horizontal-stretch: 1;
+                options: root.tab-names;
+                current-index: root.tab;
+                activated(i) => {
+                    root.load(i, root.gear);
+                }
+            }
+            Button {
+                horizontal-stretch: 0;
+                text: "Calibrated";
+                font-size: Theme.font-small;
+                active: T3kFilters.calibrated && T3kFilters.searched;
+                enabled: T3kFilters.searched;
+                clicked => {
+                    T3kFilters.toggle("calibrated");
+                }
+            }
+            Button {
+                horizontal-stretch: 0;
+                text: "Verified";
+                font-size: Theme.font-small;
+                active: T3kFilters.verified;
+                clicked => {
+                    T3kFilters.toggle("verified");
+                }
+            }
+            Button {
+                horizontal-stretch: 0;
+                width: Theme.touch-target;
+                icon: "refresh";
+                enabled: !root.loading;
+                clicked => {
+                    T3kFilters.refresh();
+                }
             }
         }
 
@@ -176,21 +238,31 @@ export component Tone3000View inherits Rectangle {
             if root.tones.length == 0 && !root.loading && root.error == "": EmptyState {
                 icon: root.tab == 0 ? "check" : "info";
                 title: root.tab == 0 ? "No favorites yet" : root.tab == 1 ? "No tones published yet" :
-                    root.tab == 2 ? "Nothing downloaded yet" : root.tab == 5 ? "No tone found" : "Nothing here";
+                    root.tab == 2 ? "Nothing downloaded yet" : root.tab == 6 ? "No tone found" : "Nothing here";
                 message: root.tab == 0 ? "Favorite tones on tone3000.com from your phone or computer: they show up here."
-                    : root.tab == 5 ? (root.gear != "" ? "Try other words or another gear filter." : "Try other words.")
+                    : root.tab == 6 ? (root.gear != "" ? "Try other words or another gear filter." : "Try other words.")
                     : root.gear != "" ? "Try another gear filter." : "";
             }
 
-            if root.error != "": EmptyState {
+            if root.error != "" && root.tones.length == 0: EmptyState {
                 icon: "info";
-                title: "TONE3000 is not reachable";
+                title: "The list could not be loaded";
                 message: root.error;
             }
 
             if root.tones.length > 0: Flickable {
-                content-height: (root.tones.length + (root.has-more ? 1 : 0)) * (root.row-height + 4px);
+                // A last row for what comes next: more tones, or why they did not come
+                content-height: (root.tones.length + (root.has-more || root.error != "" ? 1 : 0)) * (root.row-height + 4px);
                 interactive: self.content-height > self.height;
+
+                // The next page is asked two rows before the end. Not after an
+                // error (too many requests): "Try again" asks then.
+                changed content-y => {
+                    if (root.has-more && !root.loading && root.error == ""
+                        && self.height - self.content-y > self.content-height - 3 * (root.row-height + 4px)) {
+                        root.load-more();
+                    }
+                }
 
                 for tone[i] in root.tones: Rectangle {
                     y: i * (root.row-height + 4px);
@@ -278,14 +350,30 @@ export component Tone3000View inherits Rectangle {
                     }
                 }
 
-                if root.has-more: Button {
-                    x: (parent.width - self.width) / 2;
-                    y: root.tones.length * (root.row-height + 4px) + 8px;
-                    width: 200px;
-                    text: root.loading ? "Loading…" : "Load more";
-                    enabled: !root.loading;
-                    clicked => {
-                        root.load-more();
+                // Also the way to the next page when the tones shown do not
+                // fill the list (there is nothing to scroll then)
+                if root.has-more || root.error != "": HorizontalLayout {
+                    y: root.tones.length * (root.row-height + 4px);
+                    height: root.row-height;
+                    alignment: center;
+                    spacing: Theme.space-md;
+                    if root.error != "": Text {
+                        text: root.error;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            width: 200px;
+                            height: Theme.touch-target;
+                            text: root.loading ? "Loading…" : root.error != "" ? "Try again" : "Load more";
+                            enabled: !root.loading;
+                            clicked => {
+                                root.load-more();
+                            }
+                        }
                     }
                 }
             }

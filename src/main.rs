@@ -613,6 +613,7 @@ fn main() -> Result<()> {
         headless::install().map_err(|e| anyhow::anyhow!("Headless UI: {e}"))?;
     }
     let app = App::new().map_err(|e| display_failed(&display, e))?;
+
     // Desktop development: PEDALBOARD_WINDOW_SIZE=1280x800 opens the window
     // at the size of another screen
     if let Some((w, h)) = std::env::var("PEDALBOARD_WINDOW_SIZE")

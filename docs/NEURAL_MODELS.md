@@ -268,8 +268,16 @@ or `feather` when several NAM blocks are stacked.
    refresh token rotates); a revoked link signs out, being offline does not.
    Once connected, `Features.tone3000` turns the TONE3000 features on.
 4. ✅ TONE3000 library: favorites, own tones, downloaded tones, trending and
-   latest, filtered by gear (the API ignores the gear filter on "latest",
-   so it is applied locally). Opening a tone lists its models (A1 and A2:
+   latest, filtered by gear. Popular, trending and latest are
+   `/tones/search` without words (`sort=downloads-all-time`, `trending`,
+   `newest`): `/tones/trending` and `/tones/latest` stop at 10 tones and
+   take no filter. "Calibrated" and "Verified" are sent to the search
+   (`calibrated=true`, `verified=true`); the account's lists only take a
+   gear, so "Verified" is applied locally to each page, and "Calibrated"
+   is off there (a tone does not say it). A list asks its next page (25
+   tones) when its end is reached. Pages are kept in memory for 5 minutes
+   by request path (`library::forget_lists`: refresh, sign-out); HTTP 429
+   is shown as "too many requests". Opening a tone lists its models (A1 and A2:
    `GET /models` only returns A2 models with `architecture=2`, so both are
    asked). Only the models the user ticks are downloaded (no "download
    everything"): they are shown 25 per page, "Select all" ticks the page

@@ -236,6 +236,9 @@ pub enum AuthError {
     /// Not allowed or not found (private tone, partner-only endpoint)
     #[error("TONE3000 refused the request ({0})")]
     Refused(String),
+    /// Too many requests: the session is fine, the list can be asked again
+    #[error("TONE3000 has had too many requests, try again in a minute")]
+    Limited,
     /// Network or server trouble: keep the session, try later
     #[error("TONE3000 is unreachable: {0}")]
     Unavailable(String),
@@ -371,6 +374,7 @@ pub fn get_json<T: serde::de::DeserializeOwned>(
         .map_err(|e| AuthError::Unavailable(e.to_string()))?;
     match response.status().as_u16() {
         401 => Err(AuthError::Revoked),
+        429 => Err(AuthError::Limited),
         403 | 404 => Err(AuthError::Refused(format!(
             "HTTP {}",
             response.status().as_u16()

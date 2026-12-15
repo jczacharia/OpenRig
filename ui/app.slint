@@ -17,7 +17,7 @@ import { LiveView } from "pages/live_view.slint";
 import { CatalogView } from "pages/catalog_view.slint";
 import { SettingsView } from "pages/settings_view.slint";
 import { Backup, BackupFile, BackupPart } from "pages/backup_view.slint";
-import { Tone3000View } from "pages/tone3000_view.slint";
+import { Tone3000View, T3kFilters } from "pages/tone3000_view.slint";
 import { OutputMaster, RoutingView } from "pages/routing_view.slint";
 import { HardwareView } from "pages/hardware_view.slint";
 import { Features } from "features.slint";
@@ -39,7 +39,7 @@ import { PlotEvents } from "components/plot.slint";
 
 // Re-export the data types used by the Rust side
 export { Backup, BackupFile, BackupPart, ChoiceSearch, Drives, Encoder, Features, ParamFormat, RemoteControl, PlotEvents, OutputMaster, Rigs, RigFileInfo, RigItem, RigsOnline, OnlineRig, OnlineDep, TextEdit, TextEditing, Theme }
-export { View, PositionedNode, Connector, ParameterInfo, PluginItem, PresetInfo, SceneInfo, SceneSlotInfo, MenuItem, LooperState, SavedLoopInfo, ResourceStatus, T3kTone, T3kModel, ModelChoice, DropSlotView, ColorChoice, CatalogItem, CatalogFamily, EqView, PlotHandle, Spectrum, DynView, DynLive, ScopeView, ScopeLive, StepView, StepLive, StepBox, EchoTap, FileSlot, BlockSetting, SystemSetting }
+export { View, PositionedNode, Connector, ParameterInfo, PluginItem, PresetInfo, SceneInfo, SceneSlotInfo, MenuItem, LooperState, SavedLoopInfo, ResourceStatus, T3kTone, T3kModel, T3kFilters, ModelChoice, DropSlotView, ColorChoice, CatalogItem, CatalogFamily, EqView, PlotHandle, Spectrum, DynView, DynLive, ScopeView, ScopeLive, StepView, StepLive, StepBox, EchoTap, FileSlot, BlockSetting, SystemSetting }
 
 // A control the encoder stops on: its name, its row in a list
 struct EncoderStop {
@@ -473,7 +473,7 @@ export component App inherits Window {
     in-out property <string> t3k-detail-url: "";
     in-out property <[T3kModel]> t3k-models: [];
     in-out property <bool> t3k-models-loading: false;
-    in-out property <string> t3k-query: "";           // search shown in tab 5
+    in-out property <string> t3k-query: "";           // search shown in tab 6
     in-out property <int> t3k-selected-count: 0;      // models ticked for download
     in-out property <int> t3k-model-page: 0;          // page of the tone's models shown
     in-out property <int> t3k-model-pages: 0;
