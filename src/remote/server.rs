@@ -1052,7 +1052,7 @@ mod tests {
         assert!(get("/api/backup", &host, "").starts_with("HTTP/1.1 401"));
         let _ = std::fs::create_dir_all(dir.join("presets"));
         let _ = std::fs::write(dir.join("presets").join("Lead.json"), "{}");
-        // Read as bytes: the body is gzip, not text
+        // The body is gzip: read as bytes
         let download = |path: &str| {
             use std::io::{Read, Write};
             let mut out = Vec::new();
@@ -1065,11 +1065,15 @@ mod tests {
             }
             out
         };
-        let download = |path: &str| {
-            let bytes = download(path);
-            String::from_utf8_lossy(&bytes[..bytes.len().min(400)]).to_string()
-        };
-        let head = download("/api/backup");
+        // The link of the page's "Include models and plugins" box
+        let full = download("/api/backup?full=true");
+        assert!(
+            full.starts_with(b"HTTP/1.1 200"),
+            "{}",
+            String::from_utf8_lossy(&full[..full.len().min(400)])
+        );
+        let download = download("/api/backup");
+        let head = String::from_utf8_lossy(&download[..download.len().min(400)]).to_string();
         assert!(head.starts_with("HTTP/1.1 200"), "{head}");
         assert!(
             head.contains("attachment; filename=\"openrig-backup-"),
