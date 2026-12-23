@@ -33,11 +33,13 @@ monitor plugged in, the log said "Error reading DRM resource handles:
 Permission denied" instead of "No connected display connector found".
 Still present in 1.19.1.
 
-Change, in `calloop_backend/input.rs` and `fullscreenwindowadapter.rs`
-(`MousePosition`): the mouse position is kept in pixels of the screen, not
-in logical ones. The app changes the scale factor while it runs (the screen
-zoom): the pointer jumped, or left the screen, until the next move. Still
-present in 1.18.1.
+Change, in `calloop_backend/input.rs` (`MousePosition`): the mouse position
+is kept in pixels of the screen, not in logical ones. The app changes the
+scale factor while it runs (the screen zoom): the pointer jumped, or left
+the screen, until the next move. Still present in 1.19.1, where Slint draws
+the cursor itself (`MouseCursorHandling`), so the `fullscreenwindowadapter.rs`
+half of the 1.18.1 change is gone: the drawn cursor stays where the last
+event put it until the next move.
 
 Also, so the app's builds have no warning: in `drmoutput.rs`,
 `get_supported_formats` allows dead code when the software display is not
