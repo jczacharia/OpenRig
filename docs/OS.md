@@ -140,9 +140,10 @@ sends the bundle over SSH (`SSH="ssh -i key"` for another key), installs it
 and restarts the app, which then runs the new build as a trial, like any app
 update.
 
-The app is built incrementally there (images and releases are not): going
-from one to the other compiles every crate again, once, and a later image
-build takes this app as it is until `x86_64-pedalboard-rebuild`. The
+The app is built incrementally there (images and releases are not), each kind
+in its own target directory; a later image build takes this app as it is until
+`x86_64-pedalboard-rebuild`. `just os-deploy-release` installs an app built
+like a release. The
 pedalboard must run the same system (`OS_ID`) as the last image build and
 trust its update key: after a change under `os/board` or `os/package`,
 build and install the image again.
@@ -164,8 +165,9 @@ A Raspberry Pi 5 image built here can carry SSH keys: a file
 `os/keys/authorized_keys` (beside the update key, not in the repository) is
 put on the card's `PEDALBOARD` partition, so the card answers SSH from its
 first boot whatever wrote it. `just os-build` copies a public key there,
-rebuilds the app and builds the image; `just os-deploy` then sends later app
-changes to that pedal as app updates.
+rebuilds the app and builds the image; `just os-deploy` then sends later
+changes to that pedal over SSH: an app update when the system is the same
+(`OS_ID`), else the image built again and a system update.
 
 ## Settings
 
@@ -545,7 +547,7 @@ its signature with RAUC like any update:
 - a **system update** (`pedalboard-update install`) is written to the
   other slot and tried at the next restart (below);
 - an **app update** (`pedalboard-update install-app`) is extracted to
-  `/data/app/<version>` (the binary, and its bundled plugins in `lv2/`),
+  `/data/app/<version>` (the binary, the MS-4 bridge, and the bundled plugins in `lv2/`),
   refused if its `OS_ID` is not the system's, and tried at the next start
   of the app: the UI launcher (`/usr/libexec/pedalboard/ui`) runs it
   instead of `/usr/bin/pedalboard`.

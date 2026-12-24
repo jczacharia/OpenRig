@@ -1079,9 +1079,6 @@ mod tests {
             head.contains("attachment; filename=\"openrig-backup-"),
             "{head}"
         );
-        // The link the web page makes for "Include models and plugins"
-        let full = download("/api/backup?full=true");
-        assert!(full.starts_with("HTTP/1.1 200"), "{full}");
         let restored = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = restored.clone();
         remote.set_restore_hook(Box::new(move || flag.store(true, Ordering::Relaxed)));

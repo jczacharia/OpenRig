@@ -1149,6 +1149,84 @@ fn momentary_stomps_flip_back_on_release() {
 }
 
 #[test]
+fn a_learned_footswitch_plays_a_block_or_its_switch() {
+    let (state, dir) = fx_state(&[("gain", 0.0), ("hold", 0.0)]);
+    let first = state.add_plugin(FX).unwrap();
+    let second = state.add_plugin(FX).unwrap();
+    let (gain, hold) = (MidiTarget::Parameter(0), MidiTarget::Parameter(1));
+
+    // A knob is refused, and keeps its controller
+    state.learn_midi(7, second, gain).unwrap();
+    assert!(state.learn_switch(0, second, gain, false).is_err());
+    assert!(state.midi_assign(second, gain).is_some());
+    assert!(state.chain().stomps.is_empty());
+
+    // The footswitch takes over from a controller, and the other way round
+    state.learn_midi(7, second, MidiTarget::Bypass).unwrap();
+    state
+        .learn_switch(0, second, MidiTarget::Bypass, false)
+        .unwrap();
+    assert_eq!(state.midi_assign(second, MidiTarget::Bypass), None);
+    assert_eq!(
+        state.learned_switch(second, MidiTarget::Bypass),
+        Some((0, false))
+    );
+    assert_eq!(state.learned_switch(first, MidiTarget::Bypass), None);
+    assert_eq!(state.press_stomp(0).unwrap().instance_id, second);
+    state.learn_midi(7, second, MidiTarget::Bypass).unwrap();
+    assert_eq!(state.learned_switch(second, MidiTarget::Bypass), None);
+
+    // Another footswitch replaces the first; a plugin switch is its own target
+    state.learn_switch(0, second, hold, true).unwrap();
+    state.learn_switch(2, second, hold, false).unwrap();
+    assert_eq!(state.learned_switch(second, hold), Some((2, false)));
+    assert_eq!(state.chain().stomps[0], Stomp::default());
+    state.clear_midi(second, hold);
+    assert!(state.chain().stomps.is_empty(), "nothing left to save");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn switches_and_controllers_play_an_ab_split() {
+    let (state, dir) = fx_state(&[("gain", 0.0)]);
+    let split = state.insert_split(None, SplitType::Ab).unwrap();
+    let ab = MidiTarget::Bypass;
+    let plays_a = || state.chain().ab_selected(split).unwrap();
+
+    state.learn_switch(0, split, ab, false).unwrap();
+    assert!(!state.press_stomp(0).unwrap().on);
+    assert!(!plays_a());
+    assert!(state.press_stomp(0).unwrap().on);
+    assert!(plays_a());
+    assert_eq!(
+        state.chain().is_enabled(split),
+        Some(true),
+        "never bypassed"
+    );
+
+    // Momentary: B while held
+    state.set_stomp_momentary(0, true).unwrap();
+    let held = state.press_stomp(0).unwrap().held.unwrap();
+    assert!(!plays_a());
+    assert!(state.release_stomp(held).unwrap().is_some());
+    assert!(plays_a());
+
+    // A controller: B below 64, A from there
+    state.learn_midi(7, split, ab).unwrap();
+    assert_eq!(state.midi_controller(7, 0), vec![(split, ab)]);
+    assert!(!plays_a());
+    assert!(state.midi_controller(7, 10).is_empty());
+    state.midi_controller(7, 127);
+    assert!(plays_a());
+
+    // No A/B left to choose: nothing plays the split any more
+    state.set_split_type(split, SplitType::Mix).unwrap();
+    assert!(state.midi_controller(7, 0).is_empty());
+    assert_eq!(state.chain().is_enabled(split), Some(true));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn stomp_modes_load_and_save_with_presets() {
     // A preset saved before stomp modes: block ids only
     let json = r#"{"nodes": [], "params": {}, "stomps": [null, 4]}"#;

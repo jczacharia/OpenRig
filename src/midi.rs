@@ -380,7 +380,7 @@ pub fn navigation_steps(value: u8) -> i8 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MidiTarget {
-    /// 0–63 off, 64–127 on
+    /// 0–63 off, 64–127 on; on an A/B split, 0–63 B, 64–127 A
     Bypass,
     /// Control input n of the block, over its whole range
     Parameter(usize),

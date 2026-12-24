@@ -400,6 +400,25 @@ impl EffectChainState {
         }
     }
 
+    /// Whether an A/B split plays A; `None` for any other node
+    pub fn ab_selected(&self, instance_id: usize) -> Option<bool> {
+        match self.find(instance_id)? {
+            ChainNode::Split {
+                split_type: SplitType::Ab,
+                ab_select_a,
+                ..
+            } => Some(*ab_select_a),
+            _ => None,
+        }
+    }
+
+    /// What a switch (a footswitch, a learned CC) flips on a node: A on an
+    /// A/B split, else the node on
+    pub fn switched_on(&self, instance_id: usize) -> Option<bool> {
+        self.ab_selected(instance_id)
+            .or_else(|| self.is_enabled(instance_id))
+    }
+
     /// Flip the A/B selection of a split; returns the new `select_a`
     pub fn toggle_split_ab(&mut self, split_id: usize) -> Result<bool> {
         match find_in_mut(&mut self.nodes, split_id) {

@@ -92,8 +92,9 @@ impl AppState {
             .ok_or_else(|| anyhow!("No block on switch {}", slot.saturating_add(1)))?;
         let (target, before, after) = match mode.param.as_deref() {
             None => {
-                let bypassed = self.toggle_bypass(instance_id)?;
-                let after = if bypassed { 0.0 } else { 1.0 };
+                let on = self.effect_chain.locked().switched_on(instance_id);
+                self.set_block_enabled(instance_id, on == Some(false))?;
+                let after = if on == Some(false) { 1.0 } else { 0.0 };
                 (MidiTarget::Bypass, 1.0 - after, after)
             }
             Some(symbol) => {
@@ -142,7 +143,7 @@ impl AppState {
             match held.target {
                 MidiTarget::Bypass => {
                     chain
-                        .is_enabled(held.instance_id)
+                        .switched_on(held.instance_id)
                         .map(|on| if on { 1.0 } else { 0.0 })
                 }
                 MidiTarget::Parameter(index) => chain

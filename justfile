@@ -40,16 +40,69 @@ ms4:
     cargo run --bin pedalboard-ms4
 
 # Build the Raspberry Pi 5 image with the app as it is now and an SSH key on it: os/output/rpi5/images/sdcard.img
-os-build key="~/.ssh/id_ed25519.pub":
+os-build app="rpi5-pedalboard-app" key="~/.ssh/id_ed25519.pub":
     mkdir -p os/keys
     cp {{ key }} os/keys/authorized_keys
-    make -C os docker-rpi5-pedalboard-rebuild
+    # The first image has no app to rebuild
+    [ ! -f os/output/rpi5/target/etc/pedalboard-release ] || make -C os docker-{{ app }}
     make -C os docker-rpi5
 
-# Build the app alone and install it on a pedal running an image from `os-build`, as an app update
-os-deploy pedal="jrig":
+# Put this checkout on the pedal for real playing: `os-deploy` with the app fully optimized (longer build)
+os-deploy-release pedal="root@openrig-42a7.local": (os-deploy pedal "rpi5-pedalboard-app")
+
+# Put this checkout on the pedal, no flashing: the app alone when its system is up to date, else the whole system (longer, restarts the pedal)
+os-deploy pedal="root@openrig-42a7.local" app="app-rpi5":
+    #!/usr/bin/env zsh
+    set -eu
+    on_pedal() { ssh -o ConnectTimeout=5 -o ServerAliveInterval=5 "{{ pedal }}" "$@" }
+    os_id='s/^OS_ID="\(.*\)"/\1/p'
+    before=$(on_pedal pedalboard-update status | grep '^running:')
+    pedal_id=$(on_pedal cat /etc/pedalboard-release | sed -n "$os_id")
+    tree_id=$(sh os/os-id.sh rpi5)
+    # An app update is built for the system of the last image build
+    image_id=$(sed -n "$os_id" os/output/rpi5/target/etc/pedalboard-release || true)
+    echo "pedal $pedal_id, checkout $tree_id, last image $image_id"
+    if [[ $tree_id == $pedal_id && $image_id == $pedal_id ]]; then 
+        make -C os docker-{{ app }}
+        make -C os install-app-rpi5 PEDAL="{{ pedal }}"
+    else
+        {{ just_executable() }} os-build {{ app }}
+        on_pedal 'f=/data/update.raucb; cat >$f && pedalboard-update install $f; s=$?; rm -f $f; exit $s' <os/output/rpi5/images/update.raucb
+        # The connection drops with the restart; the check below tells how it went
+        on_pedal pedalboard-update reboot || true
+    fi
+    echo "On trial: kept after 30 s of running, else rolled back"
+    for _ in {1..120}; do
+        sleep 5
+        if on_pedal '[ ! -e /data/app/next ] && pedalboard-update settled' 2>/dev/null; then
+            after=$(on_pedal pedalboard-update status | grep '^running:')
+            echo "$after"
+            if [[ $after == $before ]]; then
+                echo "Rolled back: the pedal runs what it ran before" >&2
+                exit 1
+            fi
+            exit 0
+        fi
+    done
+    echo "No answer after 10 minutes: check the pedal" >&2
+    exit 1 
+
+# Try src/bin/ms4.rs on the pedal without restarting the app: the bridge alone, until the app or the pedal restarts. Keep it with `os-deploy`
+os-deploy-ms4 pedal="root@openrig-42a7.local":
+    #!/usr/bin/env zsh
+    set -eu
     make -C os docker-app-rpi5
-    make -C os install-app-rpi5 PEDAL={{ pedal }}
+    ssh "{{ pedal }}" 'set -e
+        grep -q /run/pedalboard/ms4 /usr/libexec/pedalboard/ms4 || { echo "This pedal needs one just os-deploy first" >&2; exit 1; }
+        cd /run/pedalboard
+        cat >ms4-dev.tmp
+        chmod 755 ms4-dev.tmp
+        mv ms4-dev.tmp ms4-dev
+        echo /run/pedalboard/ms4-dev >ms4
+        killall pedalboard-ms4 2>/dev/null || true
+        sleep 3
+        pidof pedalboard-ms4 >/dev/null || { echo "The bridge does not run: is the adapter plugged in? Last log:" >&2; grep "ms4:" /var/log/messages | tail -5 >&2; exit 1; }
+        echo "MS-4 bridge replaced"' <os/output/rpi5/build/pedalboard-local/target/aarch64-unknown-linux-gnu/release/pedalboard-ms4
 
 # The checks CI runs (CONTRIBUTING.md, "Pull requests")
 ci-check:

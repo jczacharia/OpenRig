@@ -6,6 +6,7 @@
 use anyhow::{anyhow, Result};
 
 use super::chain_state::EffectChainState;
+use super::stomp::Stomp;
 use crate::audio::split_chain::walk;
 use crate::midi::{is_global, MidiAssign, MidiTarget, TOE};
 
@@ -65,6 +66,32 @@ impl EffectChainState {
         self.midi
             .retain(|a| !(a.instance_id == instance_id && a.target == target));
         self.midi.len() != before
+    }
+
+    /// The stomp switch assigned to `symbol` of a block (`None`: its on /
+    /// off, or A/B)
+    pub fn switch_of(&self, instance_id: usize, symbol: Option<&str>) -> Option<usize> {
+        self.stomps
+            .iter()
+            .position(|s| s.block == Some(instance_id) && s.mode.param.as_deref() == symbol)
+    }
+
+    /// Put the stomp switches assigned to `symbol` of a block (see
+    /// `switch_of`; `None`: no switch can be) back to automatic; returns
+    /// whether there was one
+    pub fn clear_switch(&mut self, instance_id: usize, symbol: Option<Option<String>>) -> bool {
+        let Some(symbol) = symbol else { return false };
+        let mut cleared = false;
+        while let Some(slot) = self.switch_of(instance_id, symbol.as_deref()) {
+            if let Some(stomp) = self.stomps.get_mut(slot) {
+                *stomp = Stomp::default();
+            }
+            cleared = true;
+        }
+        while self.stomps.last().is_some_and(Stomp::is_default) {
+            self.stomps.pop();
+        }
+        cleared
     }
 
     /// Assignment of a target, if any

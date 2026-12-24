@@ -21,7 +21,11 @@ done
 	exit 1
 }
 
+# The one of the app that runs (written by the UI launcher), else the system's
+ms4=$(cat /run/pedalboard/ms4 2>/dev/null)
+[ -x "$ms4" ] || ms4=/usr/bin/pedalboard-ms4
+
 # dialout: the serial port; audio: the sequencer
 /usr/bin/setpriv --reuid=pedalboard --regid=pedalboard --groups audio,dialout \
-	/usr/bin/pedalboard-ms4 "$port" 2>&1 | logger -t ms4
+	"$ms4" "$port" 2>&1 | logger -t ms4
 sleep 1

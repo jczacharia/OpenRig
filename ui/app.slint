@@ -383,6 +383,7 @@ export component App inherits Window {
     in property <int> midi-learn-target: -2;     // -2 none, -1 on/off, n parameter n
     in property <string> midi-learn-message: "";
     in property <bool> midi-learn-assigned: false; // the touched control has a controller
+    in property <bool> midi-learn-switch: false; // …a footswitch: no range
     in property <int> midi-learn-heel: 0;        // its range, percent: at CC 0…
     in property <int> midi-learn-toe: 100;       // …and at CC 127
     in property <float> selected-cpu: -1;         // share of a core the block uses, -1 unknown
@@ -646,7 +647,7 @@ export component App inherits Window {
     callback midi-learn-clear(int);             // forget the controller of a target
     callback midi-learn-range(int, int);        // heel, toe of the shown target
 
-    // Learning only happens in the block editor
+    // Learning happens in the block editor, and in the rack for an A/B split
 
     callback looper-record();
     callback looper-play();
@@ -1378,8 +1379,8 @@ export component App inherits Window {
         root.t3k-editing-key = false;
         root.t3k-confirm-disconnect = false;
         RigsOnline.confirm-unlink = false;
-        // Learning only makes sense in the block editor
-        if (root.current-view != View.editor && root.midi-learning) {
+        // Learning stays on the page it started from
+        if (root.midi-learning) {
             root.midi-learn-toggled(false);
         }
         if (root.midi-expression-learning) {
@@ -1574,6 +1575,17 @@ export component App inherits Window {
                 toggle-ab-clicked(id) => {
                     root.toggle-split-ab(id);
                 }
+                midi-available: root.midi-available;
+                midi-learning: root.midi-learning;
+                midi-learn-message: root.midi-learn-message;
+                midi-learn-assigned: root.midi-learn-assigned;
+                ab-midi: root.selected-bypass-midi;
+                midi-learn-toggled(on) => {
+                    root.midi-learn-toggled(on);
+                }
+                midi-learn-clear => {
+                    root.midi-learn-clear(-1);
+                }
                 mix-ratio-changed(id, ratio) => {
                     root.set-split-mix-ratio(id, ratio);
                 }
@@ -1693,6 +1705,7 @@ export component App inherits Window {
                 midi-learn-target: root.midi-learn-target;
                 midi-learn-message: root.midi-learn-message;
                 midi-learn-assigned: root.midi-learn-assigned;
+                midi-learn-switch: root.midi-learn-switch;
                 midi-learn-heel: root.midi-learn-heel;
                 midi-learn-toe: root.midi-learn-toe;
                 midi-learn-range(heel, toe) => {

@@ -190,6 +190,7 @@ fn live(app: &App, state: &Arc<AppState>) {
         let Some(target) = id(split) else { return };
         if let Some(select_a) = report(&app, state.toggle_split_ab(target)) {
             update_node(&app, split, |n| n.ab_select_a = select_a);
+            crate::live_ui::refresh(&app, state);
         }
     });
     on!(

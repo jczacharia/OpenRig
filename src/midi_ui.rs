@@ -6,7 +6,9 @@
 //! Learning, in the block editor: tap MIDI, then touch a control and move a
 //! pedal or knob of the controller (in either order). The learned control
 //! stays shown with its range (heel / toe), and its controller then plays
-//! as usual so the range can be tried.
+//! as usual so the range can be tried. A footswitch (CC 49–56) becomes a
+//! stomp switch of the control: latching when pressed quickly, momentary
+//! when held. An A/B split learns the same way from the rack.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -25,13 +27,16 @@ use pedalboard::{
 };
 
 #[cfg(feature = "midi")]
-use crate::{live_ui, show_status, View};
+use crate::{live_ui, show_status};
 use crate::{report, App};
 
 /// The activity LED stays lit this long after a message
 const ACTIVITY: Duration = Duration::from_millis(120);
 /// No clock for this long: the tempo is back in the player's hands
 const CLOCK_LOST: Duration = Duration::from_secs(1);
+/// Held this long while learning, a footswitch is momentary
+#[cfg(feature = "midi")]
+const LEARN_HOLD: Duration = Duration::from_secs(2);
 /// `midi-learn-target` when no control is touched
 const NO_TARGET: i32 = -2;
 /// `midi-learn-target` of the block's on/off switch
@@ -53,6 +58,10 @@ struct Midi {
     /// Learning: the controller moved, or the control touched, first
     learn_controller: Option<u8>,
     learn_target: Option<MidiTarget>,
+    /// Learning: the footswitch held down, and since when
+    learn_press: Option<(usize, Instant)>,
+    /// Learning: the footswitch moved first was held (momentary)
+    learn_momentary: bool,
     /// Settings → MIDI: the next controller moved is the expression pedal
     learn_expression: bool,
     /// Navigation button presses so far; the one held down (0: none),
@@ -114,10 +123,10 @@ pub fn setup(
             learn_expression(&app, on);
         }
     });
-    let weak = app.as_weak();
+    let (weak, st) = (app.as_weak(), state.clone());
     app.on_midi_learn_toggled(move |on| {
         if let Some(app) = weak.upgrade() {
-            start_learning(&app, on);
+            start_learning(&app, &st, on);
         }
     });
     let (weak, st) = (app.as_weak(), state.clone());
@@ -144,7 +153,12 @@ pub fn setup(
         };
         st.clear_midi(id, target);
         crate::refresh_chain(&app, &st);
-        reset_learning(&app, "Cleared. Touch another control, or Done.");
+        crate::live_ui::refresh(&app, &st);
+        if in_rack(&app) {
+            start_learning(&app, &st, true);
+        } else {
+            reset_learning(&app, "Cleared. Touch another control, or Done.");
+        }
     });
 
     // Activity LED, clock loss, blocks switched off by their pedal at rest
@@ -270,16 +284,24 @@ fn on_message(app: &App, state: &AppState, message: MidiMessage) {
         }
     }
 
-    // Learning in the editor: controllers go to the control being learned
-    if app.get_midi_learning() && app.get_current_view() == View::Editor {
+    // Learning in the editor (an A/B split: in the rack): controllers go to
+    // the control being learned
+    if app.get_midi_learning() {
         if let MidiMessage::Control {
             channel,
             controller,
-            ..
+            value,
         } = message
         {
-            if settings.listens(channel) && learn_controller(app, state, controller) {
-                return;
+            if settings.listens(channel) {
+                let learned = if midi::CC_FOOTSWITCH.contains(&controller) {
+                    learn_footswitch(app, state, controller, value >= 64)
+                } else {
+                    learn_controller(app, state, controller)
+                };
+                if learned {
+                    return;
+                }
             }
         }
     }
@@ -441,16 +463,26 @@ fn learn_target(target: i32) -> Option<MidiTarget> {
     }
 }
 
-fn start_learning(app: &App, on: bool) {
+/// Learning an A/B split, from its panel in the rack: its only target is
+/// A/B, already touched
+fn in_rack(app: &App) -> bool {
+    app.get_current_view() == crate::View::Rack
+}
+
+fn start_learning(app: &App, state: &AppState, on: bool) {
     app.set_midi_learning(on);
+    MIDI.with(|m| m.borrow_mut().learn_press = None);
     reset_learning(
         app,
         if on {
-            "Touch a control, then move a pedal or knob of your controller."
+            "Touch a control, then press a footswitch, or move a pedal or knob."
         } else {
             ""
         },
     );
+    if on && in_rack(app) {
+        learn_touch(app, state, BYPASS_TARGET);
+    }
 }
 
 fn reset_learning(app: &App, message: &str) {
@@ -458,6 +490,7 @@ fn reset_learning(app: &App, message: &str) {
         let mut m = m.borrow_mut();
         m.learn_controller = None;
         m.learn_target = None;
+        m.learn_momentary = false;
     });
     app.set_midi_learn_target(NO_TARGET);
     app.set_midi_learn_assigned(false);
@@ -476,7 +509,7 @@ fn learn_touch(app: &App, state: &AppState, target: i32) {
             show_target(app, state, learned);
             app.set_midi_learn_message(
                 format!(
-                    "{}: now move a pedal or knob of your controller.",
+                    "{}: press a footswitch (hold it 2 s for on while held), or move a knob.",
                     target_name(app, learned)
                 )
                 .into(),
@@ -489,7 +522,7 @@ fn learn_touch(app: &App, state: &AppState, target: i32) {
 /// control just learned, which then plays as usual (to try its range)
 #[cfg(feature = "midi")]
 fn learn_controller(app: &App, state: &AppState, controller: u8) -> bool {
-    let waiting = MIDI.with(|m| m.borrow().learn_target);
+    let waiting = waiting_target(app, state, Some(controller));
     if waiting.is_none() && shown_assign(app, state).is_some_and(|a| a.controller == controller) {
         return false;
     }
@@ -523,19 +556,126 @@ fn learn_controller(app: &App, state: &AppState, controller: u8) -> bool {
     true
 }
 
+/// The target waiting for a controller. On an A/B split, any other
+/// controller than its own replaces it.
+#[cfg(feature = "midi")]
+fn waiting_target(app: &App, state: &AppState, controller: Option<u8>) -> Option<MidiTarget> {
+    let own = shown_assign(app, state).map(|a| a.controller);
+    MIDI.with(|m| m.borrow().learn_target)
+        .or_else(|| (in_rack(app) && own != controller).then_some(MidiTarget::Bypass))
+}
+
+/// The footswitch of the control shown in the banner, and whether it is
+/// momentary
+fn shown_switch(app: &App, state: &AppState) -> Option<(usize, bool)> {
+    state.learned_switch(selected(app)?, learn_target(app.get_midi_learn_target())?)
+}
+
+/// A footswitch pressed or released while learning; false when it is the
+/// one of the control just learned, which then plays as usual. Assigned as
+/// soon as it is pressed: a controller sending one message per press
+/// (Helix-style) never says how long it was held, and is latching.
+#[cfg(feature = "midi")]
+fn learn_footswitch(app: &App, state: &AppState, controller: u8, high: bool) -> bool {
+    let slot = usize::from(controller - midi::CC_FOOTSWITCH.start());
+    let shown = shown_switch(app, state).is_some_and(|(s, _)| s == slot);
+    let press = MIDI.with(|m| {
+        let mut m = m.borrow_mut();
+        m.learn_press.take_if(|(s, _)| *s == slot && !high)
+    });
+    if let Some((_, since)) = press {
+        // Its releases must not count as presses (Settings → MIDI)
+        if !state.midi_settings().switch_release {
+            state.set_midi_switch_release(true);
+            app.set_midi_switch_release(true);
+        }
+        if since.elapsed() < LEARN_HOLD {
+            return true;
+        }
+        if !shown {
+            MIDI.with(|m| m.borrow_mut().learn_momentary = true);
+        } else if report(app, state.set_stomp_momentary(slot, true)).is_some() {
+            live_ui::refresh(app, state);
+            app.set_midi_learn_message(
+                format!(
+                    "FS {}: on while held. Touch another control, or Done.",
+                    slot + 1
+                )
+                .into(),
+            );
+        }
+        return true;
+    }
+    if MIDI.with(|m| m.borrow().learn_target).is_none() && shown {
+        // Tried at once, in the only mode where it plays the control
+        return state.live_settings().mode != pedalboard::state::FootswitchMode::Stomp;
+    }
+    if !high && state.midi_settings().switch_release {
+        return true;
+    }
+    MIDI.with(|m| {
+        let mut m = m.borrow_mut();
+        m.learn_press = Some((slot, Instant::now()));
+        m.learn_momentary = false;
+    });
+    match waiting_target(app, state, Some(controller)) {
+        Some(target) => assign(app, state, controller, target),
+        None => {
+            MIDI.with(|m| m.borrow_mut().learn_controller = Some(controller));
+            app.set_midi_learn_target(NO_TARGET);
+            app.set_midi_learn_assigned(false);
+            app.set_midi_learn_message(
+                format!("FS {}: now touch the control it switches.", slot + 1).into(),
+            );
+        }
+    }
+    true
+}
+
+/// Make a stomp switch play the target
+fn assign_switch(app: &App, state: &AppState, slot: usize, id: usize, target: MidiTarget) {
+    let name = target_name(app, target);
+    let momentary = MIDI.with(|m| m.borrow().learn_momentary);
+    crate::live_ui::release(app, state, slot);
+    if report(app, state.learn_switch(slot, id, target, momentary)).is_none() {
+        return;
+    }
+    crate::refresh_chain(app, state);
+    crate::live_ui::refresh(app, state);
+    let how = if momentary {
+        "on while held"
+    } else {
+        "each press switches it"
+    };
+    let mode = if state.live_settings().mode == pedalboard::state::FootswitchMode::Stomp {
+        ""
+    } else {
+        ", in Stomp mode"
+    };
+    reset_learning(app, &format!("FS {} → {name}: {how}{mode}.", slot + 1));
+    show_target(app, state, target);
+}
+
 fn assign(app: &App, state: &AppState, controller: u8, target: MidiTarget) {
     let Some(id) = selected(app) else { return };
+    let switches = pedalboard::midi::CC_FOOTSWITCH;
+    if switches.contains(&controller) {
+        let slot = usize::from(controller - switches.start());
+        assign_switch(app, state, slot, id, target);
+        return;
+    }
     let name = target_name(app, target);
     if report(app, state.learn_midi(controller, id, target)).is_some() {
         crate::refresh_chain(app, state);
+        // It may have been a footswitch's
+        crate::live_ui::refresh(app, state);
         // The learned control stays shown, with its range to set
-        reset_learning(
-            app,
-            &format!(
-                "CC {} → {}. Set its range, touch another control, or Done.",
-                controller, name
-            ),
-        );
+        let next = if in_rack(app) {
+            "64–127 plays A, 0–63 B."
+        } else {
+            "Set its range, touch another control, or Done."
+        };
+        reset_learning(app, &format!("CC {controller} → {name}. {next}"));
         show_target(app, state, target);
     }
 }
@@ -548,7 +688,9 @@ fn show_target(app: &App, state: &AppState, target: MidiTarget) {
         MidiTarget::Parameter(index) => index as i32,
     });
     let assign = selected(app).and_then(|id| state.midi_assign(id, target));
-    app.set_midi_learn_assigned(assign.is_some());
+    let switch = shown_switch(app, state).is_some();
+    app.set_midi_learn_assigned(assign.is_some() || switch);
+    app.set_midi_learn_switch(switch);
     if let Some(assign) = assign {
         app.set_midi_learn_heel(i32::from(assign.heel));
         app.set_midi_learn_toe(i32::from(assign.toe));
@@ -564,6 +706,7 @@ fn shown_assign(app: &App, state: &AppState) -> Option<MidiAssign> {
 
 fn target_name(app: &App, target: MidiTarget) -> String {
     match target {
+        MidiTarget::Bypass if in_rack(app) => "A/B".to_string(),
         MidiTarget::Bypass => "On / Off".to_string(),
         MidiTarget::Parameter(index) => app
             .get_selected_parameters()

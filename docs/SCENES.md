@@ -197,7 +197,7 @@ rules behind it:
 
 | Mode | Switch n | LED |
 |------|----------|-----|
-| **Stomp** (default) | Turns a block on or off, or plays a switch of its plugin | Block colour, lit when on |
+| **Stomp** (default) | Turns a block on or off, or plays a switch of its plugin or the A/B of a split | Block colour, lit when on (on A) |
 | **Scenes** | Recalls scene n of the preset | Amber on the current scene |
 | **Setlist** | Loads preset n of the setlist | Amber on the loaded slot |
 

@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use pedalboard::audio::ChainNode;
+use pedalboard::audio::split_chain::walk;
+use pedalboard::audio::{ChainNode, SplitType};
 use pedalboard::midi::{MidiTarget, Step};
 use pedalboard::state::stomp::Held;
 use pedalboard::state::{AppState, EffectChainState, FootswitchMode, SCENE_COUNT};
@@ -390,6 +391,12 @@ fn stomp_choices(state: &AppState, chain: &EffectChainState) -> Vec<MenuItem> {
     };
     let scanner = state.lv2_host.scanner();
     let mut choices = Vec::new();
+    for node in walk(&chain.nodes) {
+        let id = node.instance_id();
+        if chain.ab_selected(id).is_some() {
+            choices.push(item(id.to_string(), SplitType::Ab.label().into(), "split"));
+        }
+    }
     for node in chain.plugins() {
         let ChainNode::Plugin {
             instance_id, uri, ..
@@ -458,12 +465,18 @@ pub fn refresh(app: &App, state: &AppState) {
             .map(|slot| {
                 let assigned = chain.stomps.get(slot).is_some_and(|s| s.block.is_some());
                 let block = chain.stomp(slot).and_then(|(id, mode)| {
-                    let uri = crate::block_uri(&chain, id)?;
-                    Some((id, uri, mode))
+                    let (title, color) = match crate::block_uri(&chain, id) {
+                        Some(uri) => (
+                            crate::block_name(state, &chain, id, &uri),
+                            crate::block_tint(state, &chain, id, &uri),
+                        ),
+                        None => (SplitType::Ab.label().to_string(), ACCENT),
+                    };
+                    Some((id, title, color, mode))
                 });
                 match block {
-                    Some((id, uri, mode)) => {
-                        let enabled = chain.is_enabled(id) == Some(true);
+                    Some((id, title, color, mode)) => {
+                        let enabled = chain.switched_on(id) == Some(true);
                         // The plugin switch it plays: its name, and on or off
                         let param = mode.param.as_deref().and_then(|symbol| {
                             let (index, port) = state.stomp_switch(id, symbol).ok()?;
@@ -471,6 +484,9 @@ pub fn refresh(app: &App, state: &AppState) {
                             Some((port.name, value > (port.min + port.max) / 2.0))
                         });
                         let mut subtitle: Vec<&str> = Vec::new();
+                        if let Some(select_a) = chain.ab_selected(id) {
+                            subtitle.push(if select_a { "A" } else { "B" });
+                        }
                         match &param {
                             Some((name, _)) => subtitle.push(name),
                             None if assigned && !mode.momentary => subtitle.push("Assigned"),
@@ -480,11 +496,11 @@ pub fn refresh(app: &App, state: &AppState) {
                             subtitle.push("Momentary");
                         }
                         LiveTile {
-                            title: crate::block_name(state, &chain, id, &uri).into(),
+                            title: title.into(),
                             subtitle: subtitle.join(" · ").into(),
                             active: enabled && param.as_ref().is_none_or(|(_, on)| *on),
                             empty: false,
-                            color: rgb(crate::block_tint(state, &chain, id, &uri)),
+                            color: rgb(color),
                             switch: switch(slot),
                             momentary: mode.momentary,
                             choice: choice(slot),

@@ -54,10 +54,15 @@ PEDALBOARD_CARGO_ENV += \
 
 # Incremental for the quick app builds (pedalboard-app below): a one-line
 # change then rebuilds in about half the time. Images and releases are not.
-# Going from one to the other compiles every crate again, once.
+# Each has its own target directory: in one, going from one to the other
+# compiles every crate again.
 ifeq ($(PEDALBOARD_INCREMENTAL),y)
 PEDALBOARD_CARGO_ENV += CARGO_PROFILE_RELEASE_INCREMENTAL=true
+PEDALBOARD_CARGO_TARGET = $(@D)/target
+else
+PEDALBOARD_CARGO_TARGET = $(@D)/target-release
 endif
+PEDALBOARD_CARGO_ENV += CARGO_TARGET_DIR=$(PEDALBOARD_CARGO_TARGET)
 
 # The cargo infrastructure vendors the crates when it downloads a source
 # archive; a local source is not downloaded, so vendor it before each
@@ -82,16 +87,16 @@ PEDALBOARD_PRE_BUILD_HOOKS += PEDALBOARD_VENDOR_CRATES
 # Install the binary built above rather than rebuilding it with cargo install
 define PEDALBOARD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 \
-		$(@D)/target/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard \
+		$(PEDALBOARD_CARGO_TARGET)/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard \
 		$(TARGET_DIR)/usr/bin/pedalboard
 	$(INSTALL) -D -m 0755 \
-		$(@D)/target/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-splash \
+		$(PEDALBOARD_CARGO_TARGET)/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-splash \
 		$(TARGET_DIR)/usr/libexec/pedalboard/splash
 	$(INSTALL) -D -m 0755 \
-		$(@D)/target/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-bench \
+		$(PEDALBOARD_CARGO_TARGET)/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-bench \
 		$(TARGET_DIR)/usr/bin/pedalboard-bench
 	$(INSTALL) -D -m 0755 \
-		$(@D)/target/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-ms4 \
+		$(PEDALBOARD_CARGO_TARGET)/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-ms4 \
 		$(TARGET_DIR)/usr/bin/pedalboard-ms4
 endef
 
@@ -115,7 +120,7 @@ $(eval $(cargo-package))
 pedalboard-app: pedalboard-rebuild
 	@test -f $(TARGET_DIR)/etc/pedalboard-release || \
 		{ echo "pedalboard-app: build the image first" >&2; exit 1; }
-	$(STRIPCMD) $(TARGET_DIR)/usr/bin/pedalboard
+	$(STRIPCMD) $(TARGET_DIR)/usr/bin/pedalboard $(TARGET_DIR)/usr/bin/pedalboard-ms4
 	PATH=$(BR_PATH) BUILD_DIR=$(BUILD_DIR) BINARIES_DIR=$(BINARIES_DIR) \
 		TARGET_DIR=$(TARGET_DIR) HOST_DIR=$(HOST_DIR) \
 		$(BR2_EXTERNAL_PEDALBOARD_PATH)/board/common/make-bundle.sh \

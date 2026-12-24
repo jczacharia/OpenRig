@@ -206,7 +206,8 @@ install_app() {
 	tmp=$APPS/.extract
 	bundle=/run/rauc/bundle
 	rm -rf "$tmp"
-	mkdir -p "$APPS"
+	# Made over SSH (umask 077), the app could not read its plugins in it
+	mkdir -p "$APPS" && chmod 755 "$APPS" || return 1
 	umount "$bundle" 2>/dev/null
 	# Checks the signature, like `rauc install`, and mounts the bundle with
 	# dm-verity (the image's unsquashfs cannot read it: no `rauc extract`)

@@ -145,7 +145,12 @@ impl AppState {
     }
 
     pub fn set_split_type(&self, split_id: usize, kind: SplitType) -> Result<()> {
-        self.edit(|c| c.set_split_type(split_id, kind))
+        self.edit(|c| c.set_split_type(split_id, kind))?;
+        // A switch that chose A or B has nothing left to choose
+        if kind != SplitType::Ab {
+            self.clear_midi(split_id, MidiTarget::Bypass);
+        }
+        Ok(())
     }
 
     pub fn set_split_mix(&self, split_id: usize, ratio: f32) -> Result<f32> {

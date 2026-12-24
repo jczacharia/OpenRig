@@ -51,8 +51,8 @@ HeadRush, a Quad Cortex, a Boss…) works as is.
 Loading the preset or the slot already active does nothing, so a controller
 that resends its PC does not interrupt tails.
 
-CC0, CC32, CC49–72 and CC120–127 (channel mode) are reserved: they cannot be
-learned.
+CC0, CC32, CC57–72 and CC120–127 (channel mode) are reserved: they cannot be
+learned. CC49–56 are learned as [footswitches](#footswitches).
 
 ### Navigation
 
@@ -86,6 +86,31 @@ the parameter range; switches and lists by steps). On / Off: 0–63 off,
 By convention, use CC1–CC3 for expression pedals and CC11 for a volume pedal.
 The pedal of a wah does not need learning: see
 [Expression pedal](#expression-pedal).
+
+### Footswitches
+
+CC49–56 (footswitches 1–8) learn On / Off, a switch of the plugin or the A/B
+of a split; not a knob or a list. How the switch is pressed while learning
+says how it plays:
+
+- a quick press: latching, each press switches it;
+- held for 2 s: momentary, on only while held.
+
+This is the stomp assignment of that switch, the same as **Assign** on the
+Live page, not a learned CC: it is saved with the preset, shows "FS n" on
+the control, and plays in Stomp mode only. A control has one controller, so
+learning a CC clears its footswitch and the other way round.
+
+A controller that sends a release turns **Switches send a release** on when
+the switch comes up while learning, as its releases would count as presses
+otherwise. One that sends a message per press only learns latching switches.
+
+### A/B splits
+
+Select an A/B split in the rack and tap **MIDI** in the bottom panel, then
+press a footswitch or move a controller: there is no control to touch. A CC
+plays A at 64–127 and B at 0–63. The button then shows the footswitch or CC.
+Changing the split to another type clears it.
 
 ### Range (heel / toe)
 
@@ -261,7 +286,8 @@ before giving up.
 adapter and plays its four buttons as CC 49-52 on a MIDI port of its own,
 "MS-4 Footswitch": footswitches 1-4, with nothing to set up. On a computer,
 run it beside the app (`just ms4`). The OS image starts it by itself when the
-adapter is plugged in (`/usr/libexec/pedalboard/ms4`, logged as `ms4`); the
+adapter is plugged in (`/usr/libexec/pedalboard/ms4`, logged as `ms4`), and app
+updates carry it too; the
 adapter is the ESP-Prog's UART, or the path on the first line of
 `/data/ms4-port`.
 
