@@ -5,7 +5,7 @@ Each numbered section is one pull request, in the order to send them.
 
 | # | Pull request | Who notices | Size | Risk |
 |---|---|---|---|---|
-| 1 | Easier editing on a touchscreen | Everyone | Small | Low |
+| 1 | Easier editing on a touchscreen | Everyone | Medium | Low |
 | 2 | Better TONE3000 browsing | Anyone who downloads tones | Medium | Low |
 | 3 | Switch an A/B split with your foot | Players using splits and footswitches | Small | Medium |
 | 4 | Clear text on a rotated screen (Slint 1.19) | Pi users with a rotated screen | Large | High |
@@ -16,9 +16,18 @@ Each numbered section is one pull request, in the order to send them.
 
 Suggested title: `feat(ui): easier editing on a touchscreen`
 
+**Double tap to reset, with a finger**
+- Double taps now work with a finger everywhere they exist: knobs, graph points, and opening a
+  block. Before, both taps had to land within 10 pixels of each other.
+- Sliders reset too: the split mix to 50/50, the split pans to the centre, the looper volume to 100%.
+- Graph points reset what they drag: EQ, compressor, delay, reverb, filter and the others. EQ bands
+  that have an on/off switch keep their current double tap, which switches the band.
+- A graph point no longer jumps to the finger when you start dragging it.
+- In the code, one shared part (`ui/components/drag_area.slint`) tells taps from drags. The 10 pixels
+  are fixed inside Slint: once Slint allows more for touch, that part gets simpler and nothing else
+  changes. Say so in the pull request, with a link to the Slint one.
+
 **Knobs**
-- Double-tapping a knob to reset it now works with a finger. Before, the smallest slide made the
-  tap count as a turn, so the reset often failed.
 - Touching a knob no longer nudges its value. It starts turning after 10 pixels, without a jump.
 - Holding a knob to compare with its previous value shows that value right away, and a small
   finger movement no longer cancels it.
@@ -128,7 +137,8 @@ Ask first, or offer the window size alone.
 
 | # | To do |
 |---|---|
-| 1 | The guide edits for the bin, the strip and Clear are written, not committed (`rack.mdx`, `presets.mdx`). |
+| 1 | The guide edits are written, not committed (`rack.mdx`, `presets.mdx`, `plugin-views.mdx`, `tuner-looper.mdx`, `tour.mdx`). |
+| 1 | Send Slint a fix for the 10 pixels (touch only), and link it. |
 | 2 | The guide page (`tone3000.mdx`) does not mention Popular, the filters or refresh yet. |
 | 3 | The guide edits are written, not committed (`live.mdx`, `rack.mdx`). Try it with the M-VAVE Chocolate. |
 | 4 | Confirm on the Pi that rotated text looks right on 1.19.1, and take the before and after photos. No earlier note records that check. |

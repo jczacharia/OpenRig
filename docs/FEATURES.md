@@ -108,6 +108,8 @@ What OpenRig does, in more technical detail than the
   800 × 480 a plain panel's bar still hides or shows it).
   The filter classes of LV2 (low-pass, high-pass, band-pass, comb,
   all-pass) count as filters in the browser and the views.
+  A double tap on a handle puts back the defaults of the controls it drags;
+  on an EQ band with a switch of its own, it switches the band instead.
   A drive or a filter shows its tone: its small-signal frequency response, measured
   on an instance of its own at the current settings (a quiet click after a
   short silence, on the chain builder thread) and drawn again when a
