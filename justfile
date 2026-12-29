@@ -35,10 +35,6 @@ sandbox port="8089" *args:
 claude-chrome port="8089":
     PEDALBOARD_REMOTE_NO_PASSWORD=1 {{ just_executable() }} sandbox {{ port }}
 
-# Fender MS-4 footswitch as MIDI footswitches 1-4 (CC 49-52); run it beside `just watch`
-ms4:
-    cargo run --bin pedalboard-ms4
-
 # Build the Raspberry Pi 5 image with the app as it is now and an SSH key on it: os/output/rpi5/images/sdcard.img
 os-build app="rpi5-pedalboard-app" key="~/.ssh/id_ed25519.pub":
     mkdir -p os/keys
@@ -86,23 +82,6 @@ os-deploy pedal="root@openrig-42a7.local" app="app-rpi5":
     done
     echo "No answer after 10 minutes: check the pedal" >&2
     exit 1 
-
-# Try src/bin/ms4.rs on the pedal without restarting the app: the bridge alone, until the app or the pedal restarts. Keep it with `os-deploy`
-os-deploy-ms4 pedal="root@openrig-42a7.local":
-    #!/usr/bin/env zsh
-    set -eu
-    make -C os docker-app-rpi5
-    ssh "{{ pedal }}" 'set -e
-        grep -q /run/pedalboard/ms4 /usr/libexec/pedalboard/ms4 || { echo "This pedal needs one just os-deploy first" >&2; exit 1; }
-        cd /run/pedalboard
-        cat >ms4-dev.tmp
-        chmod 755 ms4-dev.tmp
-        mv ms4-dev.tmp ms4-dev
-        echo /run/pedalboard/ms4-dev >ms4
-        killall pedalboard-ms4 2>/dev/null || true
-        sleep 3
-        pidof pedalboard-ms4 >/dev/null || { echo "The bridge does not run: is the adapter plugged in? Last log:" >&2; grep "ms4:" /var/log/messages | tail -5 >&2; exit 1; }
-        echo "MS-4 bridge replaced"' <os/output/rpi5/build/pedalboard-local/target/aarch64-unknown-linux-gnu/release/pedalboard-ms4
 
 # The checks CI runs (CONTRIBUTING.md, "Pull requests")
 ci-check:

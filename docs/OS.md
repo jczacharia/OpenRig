@@ -78,7 +78,7 @@ then the image), `app-rpi5` (the app alone, see
 [Try an app change](#try-an-app-change)), `rpi5-clean`. `make -C os help` lists them.
 
 The app is built with `--no-default-features --features
-kms,headless,lv2,nam,tone3000,midi,ms4,splash,update,store,rigs-online,remote` (plus
+kms,headless,lv2,nam,tone3000,midi,splash,update,store,rigs-online,remote` (plus
 `gpio` on the Pi): no X11 / Wayland. Its
 dependencies are vendored from `Cargo.lock` at build time; the image's rustc
 is 1.99 (`RUST_BIN_VERSION` in `os/Makefile`, newer than Buildroot's own),
@@ -547,7 +547,7 @@ its signature with RAUC like any update:
 - a **system update** (`pedalboard-update install`) is written to the
   other slot and tried at the next restart (below);
 - an **app update** (`pedalboard-update install-app`) is extracted to
-  `/data/app/<version>` (the binary, the MS-4 bridge, and the bundled plugins in `lv2/`),
+  `/data/app/<version>` (the binary, and its bundled plugins in `lv2/`),
   refused if its `OS_ID` is not the system's, and tried at the next start
   of the app: the UI launcher (`/usr/libexec/pedalboard/ui`) runs it
   instead of `/usr/bin/pedalboard`.

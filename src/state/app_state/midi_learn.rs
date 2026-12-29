@@ -97,63 +97,12 @@ impl AppState {
     pub fn learn_midi(&self, controller: u8, instance_id: usize, target: MidiTarget) -> Result<()> {
         let mut chain = self.effect_chain.locked();
         chain.learn_midi(controller, instance_id, target)?;
-        // A control follows one controller
-        let symbol = self.switch_symbol(&chain, instance_id, target);
-        chain.clear_switch(instance_id, symbol);
         if self.pedal_target(&chain, instance_id) == Some(target) {
             chain.update_pedal(instance_id, |p| p.unassigned = false);
         }
         drop(chain);
         self.mark_dirty();
         Ok(())
-    }
-
-    /// Port symbol of a target played by a footswitch: `Some(None)` is the
-    /// block's on / off (or A/B), `None` a parameter that is no switch
-    fn switch_symbol(
-        &self,
-        chain: &EffectChainState,
-        instance_id: usize,
-        target: MidiTarget,
-    ) -> Option<Option<String>> {
-        let MidiTarget::Parameter(index) = target else {
-            return Some(None);
-        };
-        let Some(ChainNode::Plugin { uri, .. }) = chain.find(instance_id) else {
-            return None;
-        };
-        let scanner = self.lv2_host.scanner();
-        let info = scanner.find_by_uri(uri)?;
-        let port = info.control_inputs().nth(index).filter(|p| p.toggled)?;
-        Some(Some(port.symbol.clone()))
-    }
-
-    /// Make stomp switch `slot` play a target of a block, in place of the
-    /// controller or the switch that did
-    pub fn learn_switch(
-        &self,
-        slot: usize,
-        instance_id: usize,
-        target: MidiTarget,
-        momentary: bool,
-    ) -> Result<()> {
-        let symbol = self
-            .switch_symbol(&self.effect_chain.locked(), instance_id, target)
-            .ok_or_else(|| anyhow!("A footswitch only plays switches: use a pedal or a knob"))?;
-        // Checked before what the target followed is forgotten
-        self.assign_stomp(slot, Some(instance_id), symbol.as_deref())?;
-        self.clear_midi(instance_id, target);
-        self.assign_stomp(slot, Some(instance_id), symbol.as_deref())?;
-        self.set_stomp_momentary(slot, momentary)
-    }
-
-    /// The stomp switch assigned to a target of a block, and whether it is
-    /// momentary
-    pub fn learned_switch(&self, instance_id: usize, target: MidiTarget) -> Option<(usize, bool)> {
-        let chain = self.effect_chain.locked();
-        let symbol = self.switch_symbol(&chain, instance_id, target)?;
-        let slot = chain.switch_of(instance_id, symbol.as_deref())?;
-        Some((slot, chain.stomps.get(slot)?.mode.momentary))
     }
 
     /// Assignment of a target of a block, if any
@@ -172,13 +121,11 @@ impl AppState {
         }
     }
 
-    /// Forget the controller, or the footswitch, of a target. Cleared on a block's pedal, the
+    /// Forget the controller of a target. Cleared on a block's pedal, the
     /// expression pedal is no longer assigned to it.
     pub fn clear_midi(&self, instance_id: usize, target: MidiTarget) {
         let mut chain = self.effect_chain.locked();
         let mut changed = chain.clear_midi(instance_id, target);
-        let symbol = self.switch_symbol(&chain, instance_id, target);
-        changed |= chain.clear_switch(instance_id, symbol);
         if self.pedal_target(&chain, instance_id) == Some(target) {
             changed |= chain.update_pedal(instance_id, |p| p.unassigned = true);
         }

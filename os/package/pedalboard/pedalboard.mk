@@ -22,7 +22,7 @@ PEDALBOARD_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = \
 	--exclude /target --exclude /os/output --exclude /os/.cache \
 	--exclude /os/.ccache --exclude /os/keys --exclude /pedalboard-data
 
-PEDALBOARD_FEATURES = kms,headless,lv2,nam,tone3000,midi,ms4,splash,update,store,rigs-online,remote
+PEDALBOARD_FEATURES = kms,headless,lv2,nam,tone3000,midi,splash,update,store,rigs-online,remote
 ifeq ($(BR2_PACKAGE_PEDALBOARD_GPIO),y)
 PEDALBOARD_FEATURES += gpio
 endif
@@ -95,9 +95,6 @@ define PEDALBOARD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 \
 		$(PEDALBOARD_CARGO_TARGET)/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-bench \
 		$(TARGET_DIR)/usr/bin/pedalboard-bench
-	$(INSTALL) -D -m 0755 \
-		$(PEDALBOARD_CARGO_TARGET)/$(RUSTC_TARGET_NAME)/$(if $(BR2_ENABLE_DEBUG),debug,release)/pedalboard-ms4 \
-		$(TARGET_DIR)/usr/bin/pedalboard-ms4
 endef
 
 # OpenRig FX, bundled with the app (os/openrig-fx.sh, version pinned in
@@ -120,7 +117,7 @@ $(eval $(cargo-package))
 pedalboard-app: pedalboard-rebuild
 	@test -f $(TARGET_DIR)/etc/pedalboard-release || \
 		{ echo "pedalboard-app: build the image first" >&2; exit 1; }
-	$(STRIPCMD) $(TARGET_DIR)/usr/bin/pedalboard $(TARGET_DIR)/usr/bin/pedalboard-ms4
+	$(STRIPCMD) $(TARGET_DIR)/usr/bin/pedalboard
 	PATH=$(BR_PATH) BUILD_DIR=$(BUILD_DIR) BINARIES_DIR=$(BINARIES_DIR) \
 		TARGET_DIR=$(TARGET_DIR) HOST_DIR=$(HOST_DIR) \
 		$(BR2_EXTERNAL_PEDALBOARD_PATH)/board/common/make-bundle.sh \

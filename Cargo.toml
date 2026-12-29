@@ -34,14 +34,8 @@ name = "pedalboard-bench"
 path = "src/bin/bench.rs"
 required-features = ["nam"]
 
-# Fender MS-4 footswitch as a MIDI controller (CC 49-52): `pedalboard-ms4`
-[[bin]]
-name = "pedalboard-ms4"
-path = "src/bin/ms4.rs"
-required-features = ["ms4"]
-
 [features]
-default = ["winit", "headless", "lv2", "nam", "tone3000", "midi", "ms4", "update", "store", "rigs-online", "remote"]
+default = ["winit", "headless", "lv2", "nam", "tone3000", "midi", "update", "store", "rigs-online", "remote"]
 # Desktop window (X11 / Wayland)
 winit = ["slint/backend-winit", "slint/renderer-femtovg"]
 # Full screen straight on the display (DRM/KMS + libinput), without X11 or
@@ -63,9 +57,6 @@ nam = ["dep:cmake"]
 tone3000 = ["https", "dep:qrcodegen", "dep:zune-jpeg", "dep:png"]
 # MIDI input from USB / DIN interfaces (ALSA on Linux: libasound2-dev / alsa-lib)
 midi = ["dep:midir"]
-# Fender MS-4 footswitch bridge, a program of its own (pedalboard-ms4): its
-# buttons as MIDI footswitches 1-4
-ms4 = ["midi"]
 # pedalboard-splash (Linux framebuffer)
 splash = ["dep:png"]
 # "Check for updates" in ⋮ → Updates: latest release on GitHub; on the

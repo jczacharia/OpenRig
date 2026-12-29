@@ -420,6 +420,18 @@ impl EffectChainState {
             .or_else(|| self.is_enabled(instance_id))
     }
 
+    /// Put the stomp switches assigned to a node back to automatic
+    pub fn unassign_stomps(&mut self, instance_id: usize) {
+        for stomp in &mut self.stomps {
+            if stomp.block == Some(instance_id) {
+                *stomp = Stomp::default();
+            }
+        }
+        while self.stomps.last().is_some_and(Stomp::is_default) {
+            self.stomps.pop();
+        }
+    }
+
     /// Flip the A/B selection of a split; returns the new `select_a`
     pub fn toggle_split_ab(&mut self, split_id: usize) -> Result<bool> {
         match find_in_mut(&mut self.nodes, split_id) {

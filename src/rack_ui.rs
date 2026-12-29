@@ -212,12 +212,7 @@ pub(super) fn refresh_editor(app: &App, state: &AppState, chain: &EffectChainSta
             option_values: model(p.option_values),
             has_off: p.off_value.is_some(),
             off_value: p.off_value.unwrap_or(0.0),
-            midi: midi_label(
-                state,
-                chain,
-                view.instance_id,
-                MidiTarget::Parameter(p.index),
-            ),
+            midi: midi_label(chain, view.instance_id, MidiTarget::Parameter(p.index)),
         })
         .collect();
     let color = chain
@@ -251,16 +246,11 @@ pub(super) fn refresh_editor(app: &App, state: &AppState, chain: &EffectChainSta
     app.set_selected_pedal_available(pedal.is_some());
     app.set_selected_pedal_midi(
         pedal
-            .map(|target| midi_label(state, chain, view.instance_id, target))
+            .map(|target| midi_label(chain, view.instance_id, target))
             .unwrap_or_default(),
     );
     app.set_selected_pedal_auto(chain.pedal(view.instance_id).auto_engage);
-    app.set_selected_bypass_midi(midi_label(
-        state,
-        chain,
-        view.instance_id,
-        MidiTarget::Bypass,
-    ));
+    app.set_selected_bypass_midi(midi_label(chain, view.instance_id, MidiTarget::Bypass));
     app.set_selected_strip_count(parameters.iter().filter(|p| p.strip_pos >= 0).count() as i32);
     app.set_selected_parameters(model(parameters));
     plugin_view::refresh(app, state);
@@ -337,20 +327,11 @@ pub(super) fn refresh_editor(app: &App, state: &AppState, chain: &EffectChainSta
     block_settings_ui::refresh(app, state, view.instance_id);
 }
 
-/// "CC n" when a controller drives this target of the block, "FS n" when a
-/// footswitch does
-fn midi_label(
-    state: &AppState,
-    chain: &EffectChainState,
-    instance_id: usize,
-    target: MidiTarget,
-) -> SharedString {
-    if let Some(cc) = chain.midi_controller(instance_id, target) {
-        return format!("CC {cc}").into();
-    }
-    state
-        .learned_switch(instance_id, target)
-        .map(|(slot, _)| format!("FS {}", slot + 1).into())
+/// "CC n" when a controller drives this target of the block
+fn midi_label(chain: &EffectChainState, instance_id: usize, target: MidiTarget) -> SharedString {
+    chain
+        .midi_controller(instance_id, target)
+        .map(|cc| format!("CC {cc}").into())
         .unwrap_or_default()
 }
 

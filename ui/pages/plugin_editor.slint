@@ -709,7 +709,6 @@ export component PluginEditor {
     in property <int> midi-learn-target: -2;        // -2 none, -1 on/off, n parameter n
     in property <string> midi-learn-message: "";
     in property <bool> midi-learn-assigned: false;  // the touched control has a controller
-    in property <bool> midi-learn-switch: false;    // by a footswitch: no range
     in property <int> midi-learn-heel: 0;           // its range in percent, at CC 0…
     in property <int> midi-learn-toe: 100;          // …and at CC 127
     in property <float> cpu: -1;                    // share of a core it uses, -1 unknown
@@ -740,7 +739,7 @@ export component PluginEditor {
         + (root.trails-available ? 1 : 0) + (root.pedal-available ? 1 : 0) + root.file-slots.length;
     // The MIDI learn panel: its bar, and the range of a learned control
     private property <length> learn-height: !root.midi-learning ? 0
-        : 44px + (root.midi-learn-target != -2 && root.midi-learn-assigned && !root.midi-learn-switch ? Theme.touch-target + 4px : 0)
+        : 44px + (root.midi-learn-target != -2 && root.midi-learn-assigned ? Theme.touch-target + 4px : 0)
         + root.vgap;
     // Anything to save: values or files
     private property <bool> has-settings: root.instance-id >= 0
@@ -1033,7 +1032,7 @@ export component PluginEditor {
 
                 // Range of the learned control: where the controller puts it at
                 // CC 0 (heel) and CC 127 (toe)
-                if root.midi-learn-target != -2 && root.midi-learn-assigned && !root.midi-learn-switch: HorizontalLayout {
+                if root.midi-learn-target != -2 && root.midi-learn-assigned: HorizontalLayout {
                     padding-left: Theme.space-md;
                     padding-right: 4px;
                     padding-bottom: 4px;

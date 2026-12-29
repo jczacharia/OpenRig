@@ -49,12 +49,6 @@ alive=/run/pedalboard/app/alive
 install -d -o pedalboard -g pedalboard -m 755 /run/pedalboard/app
 rm -f /run/pedalboard/app/alive
 app=$(/usr/sbin/pedalboard-update app-start)
-# The MS-4 bridge beside that app: another one starts again from there
-ms4=${app%/*}/pedalboard-ms4
-if [ "$(cat /run/pedalboard/ms4 2>/dev/null)" != "$ms4" ]; then
-	echo "$ms4" >/run/pedalboard/ms4
-	killall pedalboard-ms4 2>/dev/null
-fi
 # Nothing on trial: the app may drop the store copies of the plugins it
 # ships (an app rolled back to might not ship them)
 settled=

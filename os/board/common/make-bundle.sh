@@ -47,12 +47,12 @@ if [ $# -gt 0 ]; then
 	echo "Update bundle: $bundle ($version)"
 fi
 
-# The app alone: its binary, the MS-4 bridge, the plugins bundled with it (OpenRig FX, in
+# The app alone: its binary, the plugins bundled with it (OpenRig FX, in
 # lv2 beside the binary: the app finds them there) and the system it was
 # built for. The slot class "app" matches no slot, so `rauc install`
 # refuses this bundle.
 mkdir -p "$work/app"
-cp "$TARGET_DIR/usr/bin/pedalboard" "$TARGET_DIR/usr/bin/pedalboard-ms4" "$work/app/"
+cp "$TARGET_DIR/usr/bin/pedalboard" "$work/app/pedalboard"
 cp -R "$TARGET_DIR/usr/lib/pedalboard/lv2" "$work/app/lv2"
 app_version=$(release APP_VERSION)
 # Builds of the app alone share the image's version: tell them apart, or one
@@ -60,7 +60,7 @@ app_version=$(release APP_VERSION)
 [ $# -gt 0 ] || app_version="$app_version+$(date +%Y%m%d%H%M%S)"
 echo "$app_version" >"$work/app/version"
 release OS_ID >"$work/app/os-id"
-tar -C "$work/app" --owner=0 --group=0 -cf "$work/app.tar" pedalboard pedalboard-ms4 lv2 version os-id
+tar -C "$work/app" --owner=0 --group=0 -cf "$work/app.tar" pedalboard lv2 version os-id
 rm -rf "$work/app"
 printf '[update]\ncompatible=%s\nversion=%s\n\n[bundle]\nformat=verity\n\n[image.app]\nfilename=app.tar\n' \
 	"$compatible" "$app_version" >"$work/manifest.raucm"
