@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import {
-    View, PositionedNode, Connector, ParameterInfo, PluginItem, PresetInfo, SceneInfo, SceneSlotInfo, MenuItem, LooperState, SavedLoopInfo, ResourceStatus,
+    View, PositionedNode, Connector, ParameterInfo, PluginItem, PresetInfo, SceneInfo, SceneSlotInfo, MenuItem, LooperLane, LooperState, SavedLoopInfo, ResourceStatus,
     BlockFace, T3kTone, T3kModel, ModelChoice, DropSlotView, ColorChoice, WifiNetwork, Levels, LiveTile, RoutingOutput, RoutingBlock, CatalogItem, CatalogFamily, EqView, PlotHandle, Spectrum, DynView, DynLive, ScopeView, ScopeLive, StepView, StepLive, StepBox, EchoTap, FileSlot, BlockSetting, SystemSetting, NetMidiDevice
 } from "types.slint";
 // Pages
@@ -39,7 +39,7 @@ import { PlotEvents } from "components/plot.slint";
 
 // Re-export the data types used by the Rust side
 export { Backup, BackupFile, BackupPart, ChoiceSearch, Drives, Encoder, Features, ParamFormat, RemoteControl, PlotEvents, OutputMaster, Rigs, RigFileInfo, RigItem, RigsOnline, OnlineRig, OnlineDep, TextEdit, TextEditing, Theme }
-export { View, PositionedNode, Connector, ParameterInfo, PluginItem, PresetInfo, SceneInfo, SceneSlotInfo, MenuItem, LooperState, SavedLoopInfo, ResourceStatus, T3kTone, T3kModel, T3kFilters, ModelChoice, DropSlotView, ColorChoice, CatalogItem, CatalogFamily, EqView, PlotHandle, Spectrum, DynView, DynLive, ScopeView, ScopeLive, StepView, StepLive, StepBox, EchoTap, FileSlot, BlockSetting, SystemSetting }
+export { View, PositionedNode, Connector, ParameterInfo, PluginItem, PresetInfo, SceneInfo, SceneSlotInfo, MenuItem, LooperLane, LooperState, SavedLoopInfo, ResourceStatus, T3kTone, T3kModel, T3kFilters, ModelChoice, DropSlotView, ColorChoice, CatalogItem, CatalogFamily, EqView, PlotHandle, Spectrum, DynView, DynLive, ScopeView, ScopeLive, StepView, StepLive, StepBox, EchoTap, FileSlot, BlockSetting, SystemSetting }
 
 // A control the encoder stops on: its name, its row in a list
 struct EncoderStop {
@@ -116,7 +116,7 @@ export component App inherits Window {
     private property <int> page-focus: 0;
     private property <int> page-slots: root.current-view == View.presets ? root.presets.length
         : root.current-view == View.live ? root.live-tiles.length + (root.live-mode == "scenes" ? 4 : 3)
-        : root.current-view == View.looper ? 18
+        : root.current-view == View.looper ? 21
         : root.current-view == View.tuner ? 2
         : root.current-view == View.settings ? root.hardware-start + 1
         : root.current-view == View.hardware ? root.hw-i2c-start + (Features.gpio ? 1 : 0) + (Features.gpio && root.hardware-i2c ? (root.hardware-i2c-pots ? 2 : 3) : 0) : 0;
@@ -239,7 +239,10 @@ export component App inherits Window {
     // its start to its end)
     in-out property <bool> looper-half-speed: false;
     in-out property <bool> looper-can-double: false;
-    in-out property <[float]> looper-wave: [];
+    in-out property <bool> looper-can-redo: false;
+    // The four tracks, and the selected one (from 0)
+    in-out property <[LooperLane]> looper-lanes: [];
+    in-out property <int> looper-selected: 0;
     // Saved loops, the list shown and the name offered when saving
     in-out property <bool> looper-show-loops: false;
     in-out property <[SavedLoopInfo]> looper-saved: [];
@@ -250,6 +253,8 @@ export component App inherits Window {
     in-out property <bool> looper-quantize: false;
     in-out property <bool> looper-click: false;
     in-out property <float> looper-click-level: 0.5;
+    // Record arms the looper: it records from the first note played
+    in-out property <bool> looper-first-note: false;
     // Fixed loop length in bars (0: free), as set; the longest that fits
     // the looper at the tempo (0: none), and the bars the recording ends at
     in-out property <int> looper-length-bars: 0;
@@ -383,7 +388,6 @@ export component App inherits Window {
     in property <int> midi-learn-target: -2;     // -2 none, -1 on/off, n parameter n
     in property <string> midi-learn-message: "";
     in property <bool> midi-learn-assigned: false; // the touched control has a controller
-    in property <bool> midi-learn-switch: false; // …a footswitch: no range
     in property <int> midi-learn-heel: 0;        // its range, percent: at CC 0…
     in property <int> midi-learn-toe: 100;       // …and at CC 127
     in property <float> selected-cpu: -1;         // share of a core the block uses, -1 unknown
@@ -549,6 +553,7 @@ export component App inherits Window {
     callback set-split-mix-ratio(int, float);        // split instance-id, ratio
     callback set-split-type(int, string);            // split instance-id, "ab", "mix" or "lr"
     callback set-split-pan(int, float, float);       // split instance-id, pan A, pan B
+    callback set-split-input(int, int, int);         // split instance-id, branch (0 A, 1 B), input (-1 the chain)
 
     callback load-preset(string);
     callback save-preset(string);   // as a new preset
@@ -654,9 +659,13 @@ export component App inherits Window {
     callback looper-stop();
     callback looper-overdub();
     callback looper-undo();
+    callback looper-redo();
     callback looper-clear();
     callback looper-level-changed(float);
-    callback looper-settings-changed(int, bool, bool, bool, float, int);
+    callback looper-select(int);           // track, from 0
+    callback looper-select-next(bool);     // forward
+    callback looper-mute(int, bool);       // track, muted
+    callback looper-settings-changed(int, bool, bool, bool, float, int, bool);
     callback looper-multiply();
     callback looper-half-speed-changed(bool);
     callback looper-loops-opened();
@@ -868,38 +877,42 @@ export component App inherits Window {
     // (its place in the list) / click level / level, reference pitch
     function page-value() -> float {
         root.current-view == View.live ? root.tempo
-            : root.current-view == View.looper ? (root.page-focus == 9 ? root.tempo : root.page-focus == 11 ? root.looper-beats-per-bar
-                : root.page-focus == 12 ? LoopLength.index(LoopLength.shown(root.looper-length-bars, root.looper-longest-length))
-                : root.page-focus == 16 ? root.looper-click-level : root.looper-level)
+            : root.current-view == View.looper ? (root.page-focus == 10 ? root.tempo : root.page-focus == 12 ? root.looper-beats-per-bar
+                : root.page-focus == 13 ? LoopLength.index(LoopLength.shown(root.looper-length-bars, root.looper-longest-length))
+                : root.page-focus == 18 ? root.looper-click-level : root.page-focus == 19 ? root.looper-selected : root.looper-level)
             : root.tuner-reference-pitch
     }
 
     // Encoder steps per unit of the page value (levels move by 5 %)
     function page-scale() -> float {
-        root.current-view == View.looper && (root.page-focus == 16 || root.page-focus == 17) ? 20 : 1
+        root.current-view == View.looper && (root.page-focus == 18 || root.page-focus == 20) ? 20 : 1
     }
 
-    function set-looper-settings(beats: int, count-in: bool, quantize: bool, click: bool, click-level: float, length: int) {
+    function set-looper-settings(beats: int, count-in: bool, quantize: bool, click: bool, click-level: float, length: int, first-note: bool) {
         root.looper-beats-per-bar = max(2, min(12, beats));
         root.looper-count-in = count-in;
         root.looper-quantize = quantize;
         root.looper-click = click;
         root.looper-click-level = max(0, min(1, click-level));
         root.looper-length-bars = max(0, min(8, length));
-        root.looper-settings-changed(root.looper-beats-per-bar, count-in, quantize, click, root.looper-click-level, root.looper-length-bars);
+        root.looper-first-note = first-note;
+        root.looper-settings-changed(root.looper-beats-per-bar, count-in, quantize, click, root.looper-click-level, root.looper-length-bars, first-note);
     }
 
     function set-page-value(v: float) {
-        if (root.current-view == View.live || (root.current-view == View.looper && root.page-focus == 9)) {
+        if (root.current-view == View.live || (root.current-view == View.looper && root.page-focus == 10)) {
             root.set-tempo(Tempo.clamp(v));
-        } else if (root.current-view == View.looper && root.page-focus == 11) {
-            root.set-looper-settings(v, root.looper-count-in, root.looper-quantize, root.looper-click, root.looper-click-level, root.looper-length-bars);
         } else if (root.current-view == View.looper && root.page-focus == 12) {
+            root.set-looper-settings(v, root.looper-count-in, root.looper-quantize, root.looper-click, root.looper-click-level, root.looper-length-bars, root.looper-first-note);
+        } else if (root.current-view == View.looper && root.page-focus == 13) {
             // Up to the longest length that fits
             root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, root.looper-quantize, root.looper-click, root.looper-click-level,
-                LoopLength.at(max(0, min(LoopLength.index(root.looper-longest-length), round(v)))));
-        } else if (root.current-view == View.looper && root.page-focus == 16) {
-            root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, root.looper-quantize, root.looper-click, v, root.looper-length-bars);
+                LoopLength.at(max(0, min(LoopLength.index(root.looper-longest-length), round(v)))), root.looper-first-note);
+        } else if (root.current-view == View.looper && root.page-focus == 18) {
+            root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, root.looper-quantize, root.looper-click, v, root.looper-length-bars, root.looper-first-note);
+        } else if (root.current-view == View.looper && root.page-focus == 19) {
+            root.looper-selected = max(0, min(3, round(v)));
+            root.looper-select(root.looper-selected);
         } else if (root.current-view == View.looper) {
             root.looper-level = max(0, min(1, v));
             root.looper-level-changed(root.looper-level);
@@ -926,7 +939,7 @@ export component App inherits Window {
             if (root.current-preset-id != "" && root.preset-modified) {
                 root.update-preset();
             }
-        } else if (root.current-view == View.looper && i < 9) {
+        } else if (root.current-view == View.looper && i < 10) {
             if (i == 0) {
                 root.looper-record();
             } else if (i == 1) {
@@ -936,29 +949,35 @@ export component App inherits Window {
             } else if (i == 3) {
                 root.looper-stop();
             } else if (i == 4) {
-                // Disabled during a count-in, as on the page
-                if (root.looper-state != LooperState.CountIn) {
+                // Disabled during a count-in or armed, as on the page
+                if (root.looper-state != LooperState.CountIn && root.looper-state != LooperState.Armed) {
                     root.looper-undo();
                 }
             } else if (i == 5) {
-                root.looper-clear();
+                if (root.looper-can-redo) {
+                    root.looper-redo();
+                }
             } else if (i == 6) {
-                root.looper-multiply();
+                root.looper-clear();
             } else if (i == 7) {
+                root.looper-multiply();
+            } else if (i == 8) {
                 root.looper-half-speed = !root.looper-half-speed;
                 root.looper-half-speed-changed(root.looper-half-speed);
             } else {
                 root.looper-show-loops = true;
                 root.looper-loops-opened();
             }
-        } else if (root.current-view == View.looper && i == 10) {
+        } else if (root.current-view == View.looper && i == 11) {
             root.tap-tempo();
-        } else if (root.current-view == View.looper && i == 13) {
-            root.set-looper-settings(root.looper-beats-per-bar, !root.looper-count-in, root.looper-quantize, root.looper-click, root.looper-click-level, root.looper-length-bars);
         } else if (root.current-view == View.looper && i == 14) {
-            root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, !root.looper-quantize, root.looper-click, root.looper-click-level, root.looper-length-bars);
+            root.set-looper-settings(root.looper-beats-per-bar, !root.looper-count-in, root.looper-quantize, root.looper-click, root.looper-click-level, root.looper-length-bars, root.looper-first-note);
         } else if (root.current-view == View.looper && i == 15) {
-            root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, root.looper-quantize, !root.looper-click, root.looper-click-level, root.looper-length-bars);
+            root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, !root.looper-quantize, root.looper-click, root.looper-click-level, root.looper-length-bars, root.looper-first-note);
+        } else if (root.current-view == View.looper && i == 16) {
+            root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, root.looper-quantize, root.looper-click, root.looper-click-level, root.looper-length-bars, !root.looper-first-note);
+        } else if (root.current-view == View.looper && i == 17) {
+            root.set-looper-settings(root.looper-beats-per-bar, root.looper-count-in, root.looper-quantize, !root.looper-click, root.looper-click-level, root.looper-length-bars, root.looper-first-note);
         } else if (root.current-view == View.tuner && i == 0) {
             root.tuner-mute-enabled = !root.tuner-mute-enabled;
             root.tuner-mute-toggled(root.tuner-mute-enabled);
@@ -1508,6 +1527,7 @@ export component App inherits Window {
                 add-focused: root.add-focused;
                 stereo-mode <=> root.stereo-mode;
                 drop-slots: root.drop-slots;
+                inputs: root.routing-inputs;
                 parameters: root.selected-parameters;
                 strip-count: root.selected-strip-count;
                 uses-file: root.selected-uses-file;
@@ -1591,6 +1611,9 @@ export component App inherits Window {
                 }
                 pan-changed(id, a, b) => {
                     root.set-split-pan(id, a, b);
+                }
+                input-changed(id, branch, input) => {
+                    root.set-split-input(id, branch, input);
                 }
                 split-type-clicked(id) => {
                     root.target-split-index = id;
@@ -1705,7 +1728,6 @@ export component App inherits Window {
                 midi-learn-target: root.midi-learn-target;
                 midi-learn-message: root.midi-learn-message;
                 midi-learn-assigned: root.midi-learn-assigned;
-                midi-learn-switch: root.midi-learn-switch;
                 midi-learn-heel: root.midi-learn-heel;
                 midi-learn-toe: root.midi-learn-toe;
                 midi-learn-range(heel, toe) => {
@@ -1889,7 +1911,10 @@ export component App inherits Window {
                 ending-bars: root.looper-ending-bars;
                 half-speed: root.looper-half-speed;
                 can-double: root.looper-can-double;
-                wave: root.looper-wave;
+                can-redo: root.looper-can-redo;
+                first-note: root.looper-first-note;
+                lanes: root.looper-lanes;
+                selected: root.looper-selected;
                 show-loops <=> root.looper-show-loops;
                 saved: root.looper-saved;
                 default-name: root.looper-default-name;
@@ -1900,11 +1925,21 @@ export component App inherits Window {
                 tap => {
                     root.tap-tempo();
                 }
-                settings-changed(beats, count-in, quantize, click, click-level, length) => {
-                    root.set-looper-settings(beats, count-in, quantize, click, click-level, length);
+                settings-changed(beats, count-in, quantize, click, click-level, length, first-note) => {
+                    root.set-looper-settings(beats, count-in, quantize, click, click-level, length, first-note);
                 }
                 multiply-clicked => {
                     root.looper-multiply();
+                }
+                select-track(i) => {
+                    root.looper-selected = i;
+                    root.looper-select(i);
+                }
+                select-next(forward) => {
+                    root.looper-select-next(forward);
+                }
+                mute-track(i, muted) => {
+                    root.looper-mute(i, muted);
                 }
                 half-speed-toggled => {
                     root.looper-half-speed = !root.looper-half-speed;
@@ -1936,6 +1971,9 @@ export component App inherits Window {
                 }
                 undo-clicked => {
                     root.looper-undo();
+                }
+                redo-clicked => {
+                    root.looper-redo();
                 }
                 clear-clicked => {
                     root.looper-clear();

@@ -1,5 +1,6 @@
-//! Looper page: what it shows (state, bar and beat, waveform), its
-//! transport keys and settings, multiply, half speed and the saved loops.
+//! Looper page: what it shows (state, bar and beat, the four tracks and
+//! their waveforms), its transport keys and settings, track selection and
+//! mute, multiply, half speed and the saved loops.
 //! Saving and loading run on a worker thread; the audio thread only ever
 //! sees the finished layer.
 
@@ -11,20 +12,27 @@ use std::sync::Arc;
 use slint::{ComponentHandle, Model, VecModel};
 
 use pedalboard::audio::loop_files::{self, SavedLoop};
-use pedalboard::audio::looper::{Looper, LooperState as Engine, SnapshotError};
+use pedalboard::audio::looper::{Looper, LooperState as Engine, SnapshotError, TRACKS};
 use pedalboard::state::AppState;
 use pedalboard::sync::MutexExt;
 
-use crate::{model, show_status, App, LooperState, SavedLoopInfo};
+use crate::{model, show_status, App, LooperLane, LooperState, SavedLoopInfo};
 
 /// Quieter loops are drawn at this level, relative to their peak, at least
 const MIN_WAVE_SCALE: f32 = 0.02;
 
 thread_local! {
-    /// Version of the waveform shown, and its points (updated in place, so
-    /// only the points that changed are drawn again)
+    /// Version of the waveforms shown, the tracks' rows and their points
+    /// (updated in place, so only what changed is drawn again)
     static WAVE_SHOWN: Cell<u64> = const { Cell::new(u64::MAX) };
-    static WAVE: RefCell<Option<Rc<VecModel<f32>>>> = const { RefCell::new(None) };
+    static LANES: RefCell<Option<Lanes>> = const { RefCell::new(None) };
+    /// Track selected and its level when the level was last shown
+    static LEVEL_OF: Cell<(usize, f32)> = const { Cell::new((usize::MAX, 0.0)) };
+}
+
+struct Lanes {
+    rows: Rc<VecModel<LooperLane>>,
+    waves: [Rc<VecModel<f32>>; TRACKS],
 }
 
 pub fn setup(app: &App, state: &Arc<AppState>) {
@@ -42,7 +50,14 @@ pub fn setup(app: &App, state: &Arc<AppState>) {
     }
     on!(on_looper_multiply, |app, state| {
         if !state.looper_control(|l| l.multiply(2)) {
-            show_status(&app, "The loop cannot be doubled: 30 s at most".into());
+            let most = state
+                .looper_monitor
+                .status()
+                .map_or(pedalboard::audio::MAX_LOOP_SECONDS, |s| s.max_seconds());
+            show_status(
+                &app,
+                format!("The loop cannot be doubled: {} at most", duration(most)).into(),
+            );
         }
     });
     on!(on_looper_half_speed_changed, |_app, state, on| {
@@ -74,6 +89,16 @@ pub fn setup(app: &App, state: &Arc<AppState>) {
 fn signature(beats: u8) -> String {
     let unit = if matches!(beats, 6 | 9 | 12) { 8 } else { 4 };
     format!("{beats}/{unit}")
+}
+
+/// "3 min", "1 min 30 s", "45 s"
+fn duration(seconds: f32) -> String {
+    let seconds = seconds.max(0.0).round() as u32;
+    match (seconds / 60, seconds % 60) {
+        (0, s) => format!("{s} s"),
+        (m, 0) => format!("{m} min"),
+        (m, s) => format!("{m} min {s} s"),
+    }
 }
 
 /// "m:ss.t"
@@ -145,6 +170,9 @@ fn save(app: &App, state: &Arc<AppState>, name: String) {
                 Err(SnapshotError::Overdubbing) => {
                     Err("Loop not saved: finish the overdub first".to_string())
                 }
+                Err(SnapshotError::Recording) => {
+                    Err("Loop not saved: finish the recording first".to_string())
+                }
                 Err(SnapshotError::Changed) => {
                     Err("Loop not saved: it kept changing, save it again".to_string())
                 }
@@ -194,13 +222,7 @@ pub fn poll(app: &App, state: &AppState) {
         return;
     };
     let longest = status.longest_length(state.tempo());
-    app.set_looper_state(match status.state {
-        Engine::Stopped => LooperState::Stopped,
-        Engine::CountIn => LooperState::CountIn,
-        Engine::Recording => LooperState::Recording,
-        Engine::Playing => LooperState::Playing,
-        Engine::Overdubbing => LooperState::Overdubbing,
-    });
+    app.set_looper_state(ui_state(status.state));
     app.set_looper_length(status.length);
     app.set_looper_position(status.position);
     app.set_looper_layers(status.layers as i32);
@@ -214,46 +236,95 @@ pub fn poll(app: &App, state: &AppState) {
     app.set_looper_longest_length(longest as i32);
     app.set_looper_half_speed(status.half_speed);
     app.set_looper_can_double(status.can_double);
-    if WAVE_SHOWN.get() != status.wave_version {
-        // The overview of a recording is published less often than the
-        // status: shown when one newer than the shown one is there
-        if let Some((version, wave)) = state.looper_monitor.waveform() {
-            if version != WAVE_SHOWN.get() {
-                WAVE_SHOWN.set(version);
-                show_wave(app, &scaled(wave));
-            }
+    app.set_looper_can_redo(status.can_redo);
+    app.set_looper_selected(status.selected as i32);
+    // The level slider: of the selected track, read when another is
+    // selected or its level changes (a load, the slider itself)
+    if let Some(track) = status.tracks.get(status.selected) {
+        let shown = (status.selected, track.level);
+        if LEVEL_OF.get() != shown {
+            LEVEL_OF.set(shown);
+            app.set_looper_level(track.level);
         }
     }
-}
-
-/// Peaks scaled to the loudest one, so a quiet loop still shows its shape
-fn scaled(mut wave: Vec<f32>) -> Vec<f32> {
-    let top = wave.iter().fold(0.0f32, |a, &b| a.max(b));
-    let scale = 1.0 / top.max(MIN_WAVE_SCALE);
-    for point in &mut wave {
-        *point = (*point * scale).min(1.0);
-    }
-    wave
-}
-
-fn show_wave(app: &App, wave: &[f32]) {
-    WAVE.with(|shown| {
-        let mut shown = shown.borrow_mut();
-        match shown.as_ref() {
-            Some(points) if points.row_count() == wave.len() => {
-                for (i, &value) in wave.iter().enumerate() {
-                    if points.row_data(i) != Some(value) {
-                        points.set_row_data(i, value);
+    LANES.with(|lanes| {
+        let mut lanes = lanes.borrow_mut();
+        let lanes = lanes.get_or_insert_with(|| {
+            let waves = std::array::from_fn(|_| Rc::new(VecModel::default()));
+            let rows = Rc::new(VecModel::from(
+                waves
+                    .iter()
+                    .map(|wave: &Rc<VecModel<f32>>| LooperLane {
+                        wave: wave.clone().into(),
+                        ..Default::default()
+                    })
+                    .collect::<Vec<_>>(),
+            ));
+            app.set_looper_lanes(rows.clone().into());
+            Lanes { rows, waves }
+        });
+        for (i, track) in status.tracks.iter().enumerate() {
+            let Some(mut row) = lanes.rows.row_data(i) else {
+                continue;
+            };
+            let shown = row.clone();
+            row.state = ui_state(track.state);
+            row.muted = track.muted;
+            row.level = track.level;
+            row.length = track.length;
+            row.position = track.position;
+            if row != shown {
+                lanes.rows.set_row_data(i, row);
+            }
+        }
+        if WAVE_SHOWN.get() != status.wave_version {
+            // The overview of a recording is published less often than the
+            // status: shown when one newer than the shown one is there
+            if let Some((version, waves)) = state.looper_monitor.waveforms() {
+                if version != WAVE_SHOWN.get() {
+                    WAVE_SHOWN.set(version);
+                    for (points, wave) in lanes.waves.iter().zip(scaled(waves)) {
+                        show_wave(points, &wave);
                     }
                 }
             }
-            _ => {
-                let points = Rc::new(VecModel::from(wave.to_vec()));
-                app.set_looper_wave(points.clone().into());
-                *shown = Some(points);
-            }
         }
     });
+}
+
+fn ui_state(state: Engine) -> LooperState {
+    match state {
+        Engine::Stopped => LooperState::Stopped,
+        Engine::Armed => LooperState::Armed,
+        Engine::CountIn => LooperState::CountIn,
+        Engine::Recording => LooperState::Recording,
+        Engine::Playing => LooperState::Playing,
+        Engine::Overdubbing => LooperState::Overdubbing,
+        Engine::Cued => LooperState::Cued,
+    }
+}
+
+/// Peaks scaled to the loudest one of every track, so quiet loops still
+/// show their shape and the tracks compare
+fn scaled(mut waves: [Vec<f32>; TRACKS]) -> [Vec<f32>; TRACKS] {
+    let top = waves.iter().flatten().fold(0.0f32, |a, &b| a.max(b));
+    let scale = 1.0 / top.max(MIN_WAVE_SCALE);
+    for point in waves.iter_mut().flatten() {
+        *point = (*point * scale).min(1.0);
+    }
+    waves
+}
+
+fn show_wave(points: &VecModel<f32>, wave: &[f32]) {
+    if points.row_count() == wave.len() {
+        for (i, &value) in wave.iter().enumerate() {
+            if points.row_data(i) != Some(value) {
+                points.set_row_data(i, value);
+            }
+        }
+    } else {
+        points.set_vec(wave.to_vec());
+    }
 }
 
 /// The transport keys, the level and the count-in, quantization, click
@@ -271,7 +342,20 @@ fn transport(app: &App, state: &Arc<AppState>) {
     app.on_looper_stop(with_looper(|l| l.stop()));
     app.on_looper_overdub(with_looper(|l| l.overdub()));
     app.on_looper_undo(with_looper(|l| l.undo()));
+    app.on_looper_redo(with_looper(|l| l.redo()));
     app.on_looper_clear(with_looper(|l| l.clear()));
+    let looper = state.looper.clone();
+    app.on_looper_select_next(move |forward| Looper::control(&looper, |l| l.select_next(forward)));
+    let looper = state.looper.clone();
+    app.on_looper_select(move |track| {
+        Looper::control(&looper, |l| l.select(usize::try_from(track).unwrap_or(0)))
+    });
+    let looper = state.looper.clone();
+    app.on_looper_mute(move |track, muted| {
+        if let Ok(track) = usize::try_from(track) {
+            Looper::control(&looper, |l| l.set_muted(track, muted));
+        }
+    });
     let looper = state.looper.clone();
     app.on_looper_level_changed(move |level| {
         pedalboard::audio::Looper::control(&looper, |l| l.set_level(level))
@@ -280,7 +364,7 @@ fn transport(app: &App, state: &Arc<AppState>) {
         app,
         state,
         on_looper_settings_changed,
-        |app, state, beats, count_in, quantize, click, click_level, length| {
+        |app, state, beats, count_in, quantize, click, click_level, length, first_note| {
             state.set_looper_settings(pedalboard::audio::LooperSettings {
                 beats_per_bar: beats.clamp(0, u8::MAX as i32) as u8,
                 count_in,
@@ -288,13 +372,27 @@ fn transport(app: &App, state: &Arc<AppState>) {
                 click,
                 click_level,
                 length_bars: length.clamp(0, u8::MAX as i32) as u8,
+                first_note,
             });
             show_looper_settings(&app, state);
         }
     );
 }
 
-/// Show the count-in, quantization, click and length settings of the looper
+/// First note on or off (MIDI CC 75), as the page's key
+pub fn set_first_note(app: &App, state: &AppState, on: bool) {
+    let settings = state.looper_settings();
+    if settings.first_note != on {
+        state.set_looper_settings(pedalboard::audio::LooperSettings {
+            first_note: on,
+            ..settings
+        });
+        show_looper_settings(app, state);
+    }
+}
+
+/// Show the count-in, quantization, click, length and first note settings
+/// of the looper
 fn show_looper_settings(app: &App, state: &AppState) {
     let settings = state.looper_settings();
     app.set_looper_beats_per_bar(settings.beats_per_bar as i32);
@@ -303,6 +401,7 @@ fn show_looper_settings(app: &App, state: &AppState) {
     app.set_looper_click(settings.click);
     app.set_looper_click_level(settings.click_level);
     app.set_looper_length_bars(settings.length_bars as i32);
+    app.set_looper_first_note(settings.first_note);
 }
 
 #[cfg(test)]
@@ -315,13 +414,21 @@ mod tests {
         assert_eq!(signature(6), "6/8");
         assert_eq!(time(0.0), "0:00.0");
         assert_eq!(time(75.36), "1:15.4");
+        assert_eq!(duration(180.0), "3 min");
+        assert_eq!(duration(90.0), "1 min 30 s");
+        assert_eq!(duration(30.0), "30 s");
     }
 
     #[test]
     fn quiet_loops_are_drawn_to_their_peak() {
-        assert_eq!(scaled(vec![0.1, 0.05, 0.0]), vec![1.0, 0.5, 0.0]);
+        let waves = scaled([vec![0.1, 0.05, 0.0], vec![0.025], vec![], vec![]]);
+        assert_eq!(waves[0], vec![1.0, 0.5, 0.0]);
+        assert_eq!(waves[1], vec![0.25]);
         // Near silence stays near flat
-        assert_eq!(scaled(vec![0.001, 0.0]), vec![0.05, 0.0]);
-        assert!(scaled(vec![]).is_empty());
+        assert_eq!(
+            scaled([vec![0.001, 0.0], vec![], vec![], vec![]])[0],
+            vec![0.05, 0.0]
+        );
+        assert!(scaled(Default::default()).iter().all(Vec::is_empty));
     }
 }

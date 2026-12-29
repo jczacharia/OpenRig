@@ -21,6 +21,8 @@ HeadRush, a Quad Cortex, a Boss…) works as is.
 | CC49–56 footswitches, CC64 tap, CC68 tuner, CC69 scenes, CC71 modes, CC72 presets | Line 6 Helix / HX (also HeadRush) |
 | CC60–63, CC66 looper | Line 6 Helix / HX |
 | CC70 metronome on / off | None common (Helix Stadium uses a panel-button CC; Quad Cortex has none): a CC the Helix map leaves free |
+| CC73 looper redo, CC75 looper first note | None common (the Helix toggles undo and redo on CC63, one step only): CCs the Helix map leaves free, CC74 left to MPE synths (timbre) |
+| CC76 looper track, CC77 track mute | None common (the Helix looper has one track; Boss RC loopers map their tracks per unit): the next CCs the Helix map leaves free |
 | MIDI clock (24 ppqn) drives the tempo, MIDI Start the first beat of the bar | MIDI 1.0 specification |
 | CC learn on any parameter, saved with the preset | Helix controller assign, Quad Cortex, Kemper |
 | The expression pedal assigned to a wah when it is added; auto on / off when the pedal moves | Helix / HX (EXP 1, wah auto-engage), Boss GT-1000, HeadRush |
@@ -47,12 +49,18 @@ HeadRush, a Quad Cortex, a Boss…) works as is.
 | CC70 | Metronome: 0–63 off, 64–127 on |
 | CC71 | Footswitch mode: 0 Stomp, 2 Setlist, 3 Scenes, 4 next, 5 previous (in the Live page order) |
 | CC72 | Preset: 0–63 previous, 64–127 next (setlist slots when a setlist is loaded) |
+| CC73 | Looper: redo (64–127), the last overdub undone comes back |
+| CC75 | Looper: first note, 0–63 off, 64–127 on (Record then waits for the first note played) |
+| CC76 | Looper track: 0–3 track 1–4, 4 next, 5 previous (wrapping around). The looper CCs above act on the selected track |
+| CC77 | Looper: mute the selected track, 0–63 off, 64–127 on (it plays on, silent) |
 
 Loading the preset or the slot already active does nothing, so a controller
 that resends its PC does not interrupt tails.
 
-CC0, CC32, CC57–72 and CC120–127 (channel mode) are reserved: they cannot be
-learned. CC49–56 are learned as [footswitches](#footswitches).
+CC0, CC32, CC49–73, CC75–77 and CC120–127 (channel mode) are reserved: they
+cannot be learned. A preset that learned CC73 or CC75–77 before they drove the
+looper keeps the assignment, but the looper takes the messages: learn
+another CC.
 
 ### Navigation
 
@@ -87,30 +95,13 @@ By convention, use CC1–CC3 for expression pedals and CC11 for a volume pedal.
 The pedal of a wah does not need learning: see
 [Expression pedal](#expression-pedal).
 
-### Footswitches
-
-CC49–56 (footswitches 1–8) learn On / Off, a switch of the plugin or the A/B
-of a split; not a knob or a list. How the switch is pressed while learning
-says how it plays:
-
-- a quick press: latching, each press switches it;
-- held for 2 s: momentary, on only while held.
-
-This is the stomp assignment of that switch, the same as **Assign** on the
-Live page, not a learned CC: it is saved with the preset, shows "FS n" on
-the control, and plays in Stomp mode only. A control has one controller, so
-learning a CC clears its footswitch and the other way round.
-
-A controller that sends a release turns **Switches send a release** on when
-the switch comes up while learning, as its releases would count as presses
-otherwise. One that sends a message per press only learns latching switches.
-
 ### A/B splits
 
 Select an A/B split in the rack and tap **MIDI** in the bottom panel, then
-press a footswitch or move a controller: there is no control to touch. A CC
-plays A at 64–127 and B at 0–63. The button then shows the footswitch or CC.
-Changing the split to another type clears it.
+move a controller: there is no control to touch. A CC plays A at 64–127 and
+B at 0–63. The button then shows the CC. A footswitch (CC49–56) plays the
+split when it is assigned to it on the Live page. Changing the split to
+another type clears both.
 
 ### Range (heel / toe)
 
@@ -279,17 +270,6 @@ or when the system has no MIDI, the Settings card says so and the rest works
 as usual. On Linux, while `/dev/snd/seq` is missing or not readable yet (a
 module still loading, udev not done at boot), the app tries again for 2 s
 before giving up.
-
-## Fender MS-4 footswitch
-
-`pedalboard-ms4` (`src/bin/ms4.rs`) reads a Fender MS-4 through a USB serial
-adapter and plays its four buttons as CC 49-52 on a MIDI port of its own,
-"MS-4 Footswitch": footswitches 1-4, with nothing to set up. On a computer,
-run it beside the app (`just ms4`). The OS image starts it by itself when the
-adapter is plugged in (`/usr/libexec/pedalboard/ms4`, logged as `ms4`), and app
-updates carry it too; the
-adapter is the ESP-Prog's UART, or the path on the first line of
-`/data/ms4-port`.
 
 ## Not supported yet
 
