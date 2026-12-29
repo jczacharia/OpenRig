@@ -1,0 +1,136 @@
+# What `jeremy` adds to OpenRig
+
+Everything this branch has that upstream `main` does not (compared on 2026-12-29, at `5f51e95`).
+Each numbered section is one pull request, in the order to send them.
+
+| # | Pull request | Who notices | Size | Risk |
+|---|---|---|---|---|
+| 1 | Easier editing on a touchscreen | Everyone | Small | Low |
+| 2 | Better TONE3000 browsing | Anyone who downloads tones | Medium | Low |
+| 3 | Switch an A/B split with your foot | Players using splits and footswitches | Small | Medium |
+| 4 | Clear text on a rotated screen (Slint 1.19) | Pi users with a rotated screen | Large | High |
+| 5 | Raspberry Pi update fixes and faster builds | People who build OpenRig | Small | Low |
+| 6 | Development switches | Developers | Small | Low, but touches sign-in |
+
+## 1. Easier editing on a touchscreen
+
+Suggested title: `feat(ui): easier editing on a touchscreen`
+
+**Knobs**
+- Double-tapping a knob to reset it now works with a finger. Before, the smallest slide made the
+  tap count as a turn, so the reset often failed.
+- Touching a knob no longer nudges its value. It starts turning after 10 pixels, without a jump.
+- Holding a knob to compare with its previous value shows that value right away, and a small
+  finger movement no longer cancels it.
+
+**Rack**
+- The strip at the bottom has a bin to remove the selected block. The first tap turns it red, the
+  second removes the block. It resets itself after 4 seconds.
+- Tapping between the controls of the strip or the split panel no longer closes it.
+
+**Presets page**
+- A **Clear** button starts a new, empty chain. Saved presets are not touched, and **Undo** brings
+  back unsaved edits.
+
+Why first: every player benefits, it is easy to show in a short clip, and it follows on from the
+larger-screen fix (#429).
+
+## 2. Better TONE3000 browsing
+
+Suggested title: `feat(tone3000): popular tab, filters and endless lists`
+
+- New **Popular** tab: the most downloaded tones of all time.
+- Trending and Latest no longer stop at 10 tones.
+- Two filters: **Verified** (tones from verified creators) and **Calibrated** (tones with a
+  calibrated model). Calibrated is off on your own lists, because TONE3000 does not say it there.
+- More tones load by themselves as you scroll, without the list jumping.
+- Going back to a list is instant: pages are remembered for 5 minutes. A refresh button asks again.
+- When TONE3000 says it had too many requests, the page explains it and offers **Try again**.
+
+Why second: the most visible new feature, and it barely touches the rest of the app.
+
+## 3. Switch an A/B split with your foot
+
+Suggested title: `feat(live): assign an A/B split to a footswitch`
+
+- On the Live page, in Stomp mode, **Assign** now lists A/B splits next to the blocks. Before, only
+  a scene could change the side by foot, and it recalled the other blocks' settings too.
+- The tile shows which side plays.
+- It works from any footswitch: wired, MIDI (CC49 to CC56), the keys `1` to `8`, or the tile.
+- It works latching (each press changes side) or momentary (the other side while held).
+- Changing the split to another type removes the assignment, so a leftover switch cannot
+  bypass the split by accident.
+
+Why third: useful on stage, but it changes how switches act on the chain, so it needs a closer
+review.
+
+## 4. Clear text on a rotated screen (Slint 1.19)
+
+Suggested title: `fix(ui): heavy, fuzzy text on a rotated screen (Slint 1.19.1)`
+
+- The problem: on a Raspberry Pi with the screen rotated, text is drawn far too bold and looks
+  fuzzy.
+- The change: the user interface toolkit, Slint, moves from 1.18.1 to 1.19.1.
+- OpenRig's own copy of Slint's display code moves to the same version, keeping its fixes: touch on
+  a rotated screen, no crash without keyboard data, choice of the graphics card, and mouse position
+  after a zoom change. One fix was dropped because Slint now has it.
+- Side benefit for developers: live preview is usable, so interface edits show in the running app
+  within seconds. It crashed on 1.18.1 and has not on 1.19.1 so far.
+
+Why fourth: a bug people see, but about 5,000 changed lines, nearly all copied from Slint, and a
+mistake could leave a pedal with no picture. Open an issue early, with photos of the text before
+and after, as CONTRIBUTING.md asks for large changes.
+
+## 5. Raspberry Pi update fixes and faster builds
+
+Suggested title: `fix(os): app updates over SSH, and faster builds`
+
+**Fixes**
+- Installing an app update over SSH could make every bundled OpenRig plugin disappear, because the
+  app was not allowed to read the new folder. The folder is now always readable.
+- Each app build gets its own version. Before, two builds of the same version shared a folder, so
+  a new one could overwrite the one it should roll back to.
+
+**Builds**
+- Quick builds and release builds are kept apart, so switching between them no longer recompiles
+  everything.
+- Slint's part of a development build takes about 1 second instead of 70. The first build is longer.
+- You can put your own SSH key in the image, so a new card accepts SSH from its first start.
+
+Why fifth: real bugs, but they mostly affect people who build and install OpenRig themselves.
+
+## 6. Development switches
+
+Suggested title: `feat(dev): window size and local sign-in switches`
+
+- `PEDALBOARD_WINDOW_SIZE=1280x800` opens the desktop window at the size of another screen.
+- `PEDALBOARD_REMOTE_NO_PASSWORD` signs in a browser on the same computer without the password.
+  Other devices still need it.
+
+Why last: only developers gain from it, and the maintainer may not want a way around the password.
+Ask first, or offer the window size alone.
+
+## Stays in this branch
+
+- `justfile`: personal commands to run, test and deploy.
+- `CLAUDE.md`: notes for Claude.
+- `BRANCH_FEATURES.md`: this file.
+
+## Before sending
+
+**For every pull request**
+- Upstream is still on Slint 1.18.1 and this code was written on 1.19.1: build it there.
+- Run the three checks in CONTRIBUTING.md. Nothing has been built or tested since the MS-4 removal
+  and the last merge.
+- Send the user guide pages to the docs repository too.
+
+**For one pull request**
+
+| # | To do |
+|---|---|
+| 1 | The guide edits for the bin, the strip and Clear are written, not committed (`rack.mdx`, `presets.mdx`). |
+| 2 | The guide page (`tone3000.mdx`) does not mention Popular, the filters or refresh yet. |
+| 3 | The guide edits are written, not committed (`live.mdx`, `rack.mdx`). Try it with the M-VAVE Chocolate. |
+| 4 | Confirm on the Pi that rotated text looks right on 1.19.1, and take the before and after photos. No earlier note records that check. |
+| 4 | `PATCHED.md` says the display code was never run on a real screen. Update it with what you saw on the Pi. |
+| 5 | `docs/OS.md` mentions `just` commands that upstream does not have: reword them. |

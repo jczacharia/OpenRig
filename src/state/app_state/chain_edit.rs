@@ -148,7 +148,6 @@ impl AppState {
         self.edit(|c| c.set_split_type(split_id, kind))?;
         // A switch that chose A or B has nothing left to choose
         if kind != SplitType::Ab {
-            self.clear_midi(split_id, MidiTarget::Bypass);
             self.effect_chain.locked().unassign_stomps(split_id);
         }
         Ok(())

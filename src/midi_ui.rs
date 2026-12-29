@@ -6,8 +6,7 @@
 //! Learning, in the block editor: tap MIDI, then touch a control and move a
 //! pedal or knob of the controller (in either order). The learned control
 //! stays shown with its range (heel / toe), and its controller then plays
-//! as usual so the range can be tried. An A/B split learns
-//! the same way from the rack.
+//! as usual so the range can be tried.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -26,7 +25,7 @@ use pedalboard::{
 };
 
 #[cfg(feature = "midi")]
-use crate::{live_ui, show_status};
+use crate::{live_ui, show_status, View};
 use crate::{report, App};
 
 /// The activity LED stays lit this long after a message
@@ -115,10 +114,10 @@ pub fn setup(
             learn_expression(&app, on);
         }
     });
-    let (weak, st) = (app.as_weak(), state.clone());
+    let weak = app.as_weak();
     app.on_midi_learn_toggled(move |on| {
         if let Some(app) = weak.upgrade() {
-            start_learning(&app, &st, on);
+            start_learning(&app, on);
         }
     });
     let (weak, st) = (app.as_weak(), state.clone());
@@ -145,11 +144,7 @@ pub fn setup(
         };
         st.clear_midi(id, target);
         crate::refresh_chain(&app, &st);
-        if in_rack(&app) {
-            start_learning(&app, &st, true);
-        } else {
-            reset_learning(&app, "Cleared. Touch another control, or Done.");
-        }
+        reset_learning(&app, "Cleared. Touch another control, or Done.");
     });
 
     // Activity LED, clock loss, blocks switched off by their pedal at rest
@@ -275,9 +270,8 @@ fn on_message(app: &App, state: &AppState, message: MidiMessage) {
         }
     }
 
-    // Learning in the editor (an A/B split: in the rack): controllers go to
-    // the control being learned
-    if app.get_midi_learning() {
+    // Learning in the editor: controllers go to the control being learned
+    if app.get_midi_learning() && app.get_current_view() == View::Editor {
         if let MidiMessage::Control {
             channel,
             controller,
@@ -457,13 +451,7 @@ fn learn_target(target: i32) -> Option<MidiTarget> {
     }
 }
 
-/// Learning an A/B split, from its panel in the rack: its only target is
-/// A/B, already touched
-fn in_rack(app: &App) -> bool {
-    app.get_current_view() == crate::View::Rack
-}
-
-fn start_learning(app: &App, state: &AppState, on: bool) {
+fn start_learning(app: &App, on: bool) {
     app.set_midi_learning(on);
     reset_learning(
         app,
@@ -473,9 +461,6 @@ fn start_learning(app: &App, state: &AppState, on: bool) {
             ""
         },
     );
-    if on && in_rack(app) {
-        learn_touch(app, state, BYPASS_TARGET);
-    }
 }
 
 fn reset_learning(app: &App, message: &str) {
@@ -514,7 +499,7 @@ fn learn_touch(app: &App, state: &AppState, target: i32) {
 /// control just learned, which then plays as usual (to try its range)
 #[cfg(feature = "midi")]
 fn learn_controller(app: &App, state: &AppState, controller: u8) -> bool {
-    let waiting = waiting_target(app, state, controller);
+    let waiting = MIDI.with(|m| m.borrow().learn_target);
     if waiting.is_none() && shown_assign(app, state).is_some_and(|a| a.controller == controller) {
         return false;
     }
@@ -548,27 +533,19 @@ fn learn_controller(app: &App, state: &AppState, controller: u8) -> bool {
     true
 }
 
-/// The target waiting for a controller. On an A/B split, any other
-/// controller than its own replaces it.
-#[cfg(feature = "midi")]
-fn waiting_target(app: &App, state: &AppState, controller: u8) -> Option<MidiTarget> {
-    let own = shown_assign(app, state).map(|a| a.controller);
-    MIDI.with(|m| m.borrow().learn_target)
-        .or_else(|| (in_rack(app) && own != Some(controller)).then_some(MidiTarget::Bypass))
-}
-
 fn assign(app: &App, state: &AppState, controller: u8, target: MidiTarget) {
     let Some(id) = selected(app) else { return };
     let name = target_name(app, target);
     if report(app, state.learn_midi(controller, id, target)).is_some() {
         crate::refresh_chain(app, state);
         // The learned control stays shown, with its range to set
-        let next = if in_rack(app) {
-            "64–127 plays A, 0–63 B."
-        } else {
-            "Set its range, touch another control, or Done."
-        };
-        reset_learning(app, &format!("CC {controller} → {name}. {next}"));
+        reset_learning(
+            app,
+            &format!(
+                "CC {} → {}. Set its range, touch another control, or Done.",
+                controller, name
+            ),
+        );
         show_target(app, state, target);
     }
 }
@@ -597,7 +574,6 @@ fn shown_assign(app: &App, state: &AppState) -> Option<MidiAssign> {
 
 fn target_name(app: &App, target: MidiTarget) -> String {
     match target {
-        MidiTarget::Bypass if in_rack(app) => "A/B".to_string(),
         MidiTarget::Bypass => "On / Off".to_string(),
         MidiTarget::Parameter(index) => app
             .get_selected_parameters()

@@ -652,7 +652,7 @@ export component App inherits Window {
     callback midi-learn-clear(int);             // forget the controller of a target
     callback midi-learn-range(int, int);        // heel, toe of the shown target
 
-    // Learning happens in the block editor, and in the rack for an A/B split
+    // Learning only happens in the block editor
 
     callback looper-record();
     callback looper-play();
@@ -1398,8 +1398,8 @@ export component App inherits Window {
         root.t3k-editing-key = false;
         root.t3k-confirm-disconnect = false;
         RigsOnline.confirm-unlink = false;
-        // Learning stays on the page it started from
-        if (root.midi-learning) {
+        // Learning only makes sense in the block editor
+        if (root.current-view != View.editor && root.midi-learning) {
             root.midi-learn-toggled(false);
         }
         if (root.midi-expression-learning) {
@@ -1594,17 +1594,6 @@ export component App inherits Window {
                 }
                 toggle-ab-clicked(id) => {
                     root.toggle-split-ab(id);
-                }
-                midi-available: root.midi-available;
-                midi-learning: root.midi-learning;
-                midi-learn-message: root.midi-learn-message;
-                midi-learn-assigned: root.midi-learn-assigned;
-                ab-midi: root.selected-bypass-midi;
-                midi-learn-toggled(on) => {
-                    root.midi-learn-toggled(on);
-                }
-                midi-learn-clear => {
-                    root.midi-learn-clear(-1);
                 }
                 mix-ratio-changed(id, ratio) => {
                     root.set-split-mix-ratio(id, ratio);

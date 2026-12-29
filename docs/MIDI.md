@@ -95,14 +95,6 @@ By convention, use CC1–CC3 for expression pedals and CC11 for a volume pedal.
 The pedal of a wah does not need learning: see
 [Expression pedal](#expression-pedal).
 
-### A/B splits
-
-Select an A/B split in the rack and tap **MIDI** in the bottom panel, then
-move a controller: there is no control to touch. A CC plays A at 64–127 and
-B at 0–63. The button then shows the CC. A footswitch (CC49–56) plays the
-split when it is assigned to it on the Live page. Changing the split to
-another type clears both.
-
 ### Range (heel / toe)
 
 The learned control stays shown in the banner with **HEEL** and **TOE**: where

@@ -1149,10 +1149,9 @@ fn momentary_stomps_flip_back_on_release() {
 }
 
 #[test]
-fn switches_and_controllers_play_an_ab_split() {
+fn a_stomp_switch_plays_an_ab_split() {
     let (state, dir) = fx_state(&[("gain", 0.0)]);
     let split = state.insert_split(None, SplitType::Ab).unwrap();
-    let ab = MidiTarget::Bypass;
     let plays_a = || state.chain().ab_selected(split).unwrap();
 
     state.assign_stomp(0, Some(split), None).unwrap();
@@ -1173,17 +1172,8 @@ fn switches_and_controllers_play_an_ab_split() {
     assert!(state.release_stomp(held).unwrap().is_some());
     assert!(plays_a());
 
-    // A controller: B below 64, A from there
-    state.learn_midi(7, split, ab).unwrap();
-    assert_eq!(state.midi_controller(7, 0), vec![(split, ab)]);
-    assert!(!plays_a());
-    assert!(state.midi_controller(7, 10).is_empty());
-    state.midi_controller(7, 127);
-    assert!(plays_a());
-
     // No A/B left to choose: nothing plays the split any more
     state.set_split_type(split, SplitType::Mix).unwrap();
-    assert!(state.midi_controller(7, 0).is_empty());
     assert!(state.chain().stomps.is_empty());
     assert_eq!(state.chain().is_enabled(split), Some(true));
     let _ = std::fs::remove_dir_all(dir);

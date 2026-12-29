@@ -61,63 +61,6 @@ component MidiTag inherits Rectangle {
     }
 }
 
-// The MIDI learn banner: what to do next, Clear and Done (the editor's, and
-// the rack's for an A/B split)
-export component MidiLearnRow inherits HorizontalLayout {
-    in property <string> message;
-    in property <bool> can-clear;
-    callback clear();
-    callback done();
-
-    height: 44px;
-    padding-left: Theme.space-md;
-    padding-right: 4px;
-    spacing: Theme.space-sm;
-    VerticalLayout {
-        alignment: center;
-        Rectangle {
-            width: 8px;
-            height: 8px;
-            border-radius: 4px;
-            background: Theme.accent;
-        }
-    }
-    Text {
-        text: "MIDI LEARN";
-        color: Theme.accent;
-        font-size: Theme.font-caption;
-        font-weight: Theme.weight-bold;
-        letter-spacing: 0.8px;
-        vertical-alignment: center;
-    }
-    Text {
-        horizontal-stretch: 1;
-        text: root.message;
-        color: Theme.text-primary;
-        font-size: Theme.font-small;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-    if root.can-clear: Button {
-        horizontal-stretch: 0;
-        variant: "ghost";
-        icon: "trash";
-        text: "Clear";
-        clicked => {
-            root.clear();
-        }
-    }
-    Button {
-        horizontal-stretch: 0;
-        variant: "ghost";
-        icon: "check";
-        text: "Done";
-        clicked => {
-            root.done();
-        }
-    }
-}
-
 component ChoiceSheet inherits Rectangle {
     in property <string> title;
     in property <[ModelChoice]> choices;
@@ -1019,14 +962,53 @@ export component PluginEditor {
             border-width: 1px;
             border-color: Theme.accent.with-alpha(0.5);
             VerticalLayout {
-                MidiLearnRow {
-                    message: root.midi-learn-message;
-                    can-clear: root.midi-learn-target != -2 && root.midi-learn-assigned;
-                    clear => {
-                        root.midi-learn-clear(root.midi-learn-target);
+                HorizontalLayout {
+                    height: 44px;
+                    padding-left: Theme.space-md;
+                    padding-right: 4px;
+                    spacing: Theme.space-sm;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: Theme.accent;
+                        }
                     }
-                    done => {
-                        root.midi-learn-toggled(false);
+                    Text {
+                        text: "MIDI LEARN";
+                        color: Theme.accent;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-bold;
+                        letter-spacing: 0.8px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.midi-learn-message;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if root.midi-learn-target != -2 && root.midi-learn-assigned: Button {
+                        horizontal-stretch: 0;
+                        variant: "ghost";
+                        icon: "trash";
+                        text: "Clear";
+                        clicked => {
+                            root.midi-learn-clear(root.midi-learn-target);
+                        }
+                    }
+                    Button {
+                        horizontal-stretch: 0;
+                        variant: "ghost";
+                        icon: "check";
+                        text: "Done";
+                        clicked => {
+                            root.midi-learn-toggled(false);
+                        }
                     }
                 }
 

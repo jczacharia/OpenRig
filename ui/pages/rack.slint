@@ -3,7 +3,7 @@ import { PositionedNode, Connector, DropSlotView, ParameterInfo, Levels } from "
 import { LevelMeter } from "../components/level_meter.slint";
 import { BlockShape } from "../components/block_shape.slint";
 import { Button, Icon, Knob, Segmented, Slider, Stepper, Toggle, VDivider } from "../components/controls.slint";
-import { MidiLearnRow, ParamFormat } from "plugin_editor.slint";
+import { ParamFormat } from "plugin_editor.slint";
 
 // A list field of the knob strip (block settings, model): its name, what
 // it shows, tap for its list
@@ -126,14 +126,6 @@ export component PluginRack {
     callback add-split-clicked();
     callback add-plugin-to-split-clicked(int, bool); // split instance-id, top lane
     callback toggle-ab-clicked(int);                  // split instance-id
-    // MIDI learn of the selected A/B split
-    in property <bool> midi-available: false;
-    in property <bool> midi-learning: false;
-    in property <string> midi-learn-message: "";
-    in property <bool> midi-learn-assigned: false;
-    in property <string> ab-midi: "";                 // "CC n" switching it
-    callback midi-learn-toggled(bool);
-    callback midi-learn-clear();
     callback mix-ratio-changed(int, float);           // split instance-id, ratio
     callback split-type-clicked(int);                 // split instance-id
     callback pan-changed(int, float, float);          // split instance-id, pan A, pan B
@@ -171,21 +163,10 @@ export component PluginRack {
         root.page = 0;
         root.list-row = -1;
         root.remove-armed = false;
-        root.stop-learning();
     }
     // The strip closed (a tap on the rack): the block's id above may stay the same
     changed selected-index => {
         root.remove-armed = false;
-    }
-    // The split learning MIDI is no longer an A/B switch, or not selected
-    private property <bool> ab-selected: root.has-selection && root.sel.is-split && root.sel.split-type == "ab";
-    changed ab-selected => {
-        root.stop-learning();
-    }
-    function stop-learning() {
-        if (root.midi-learning) {
-            root.midi-learn-toggled(false);
-        }
     }
 
     private property <bool> has-selection: root.selected-index >= 0
@@ -880,26 +861,6 @@ export component PluginRack {
             }
         }
 
-        // ---------------- MIDI learn of an A/B split ----------------
-        if root.ab-selected && root.midi-learning: Rectangle {
-            y: root.height - root.panel-height - self.height;
-            height: 44px;
-            background: Theme.display;
-            border-width: 1px;
-            border-color: Theme.accent.with-alpha(0.5);
-            TouchArea { }
-            MidiLearnRow {
-                message: root.midi-learn-message;
-                can-clear: root.midi-learn-assigned;
-                clear => {
-                    root.midi-learn-clear();
-                }
-                done => {
-                    root.midi-learn-toggled(false);
-                }
-            }
-        }
-
         // ---------------- Split controls ----------------
         if root.has-selection && root.sel.is-split: Rectangle {
             y: root.height - self.height;
@@ -974,15 +935,6 @@ export component PluginRack {
                         if ((i == 0) != root.sel.ab-select-a) {
                             root.toggle-ab-clicked(root.sel.instance-id);
                         }
-                    }
-                }
-                if root.sel.split-type == "ab" && root.midi-available: Button {
-                    width: 124px;
-                    icon: "midi";
-                    text: root.ab-midi != "" ? root.ab-midi : "MIDI";
-                    active: root.midi-learning || root.ab-midi != "";
-                    clicked => {
-                        root.midi-learn-toggled(!root.midi-learning);
                     }
                 }
                 if root.sel.split-type == "mix": HorizontalLayout {

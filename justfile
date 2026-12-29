@@ -44,10 +44,10 @@ os-build app="rpi5-pedalboard-app" key="~/.ssh/id_ed25519.pub":
     make -C os docker-rpi5
 
 # Put this checkout on the pedal for real playing: `os-deploy` with the app fully optimized (longer build)
-os-deploy-release pedal="root@openrig-42a7.local": (os-deploy pedal "rpi5-pedalboard-app")
+os-deploy-release pedal="root@10.42.0.211": (os-deploy pedal "rpi5-pedalboard-app")
 
 # Put this checkout on the pedal, no flashing: the app alone when its system is up to date, else the whole system (longer, restarts the pedal)
-os-deploy pedal="root@openrig-42a7.local" app="app-rpi5":
+os-deploy pedal="root@10.42.0.211" app="app-rpi5":
     #!/usr/bin/env zsh
     set -eu
     on_pedal() { ssh -o ConnectTimeout=5 -o ServerAliveInterval=5 "{{ pedal }}" "$@" }
