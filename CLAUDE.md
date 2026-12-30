@@ -45,7 +45,7 @@ What works with the normal mouse/keyboard tools
 - Typing into a focused search field.
 
 Hold gestures (move a block, drag to Remove, hold to bypass)
-- They need a press held 350 ms before moving. A normal click-drag is too fast and does nothing.
+- They need a press held about 520 ms before moving. A normal click-drag is too fast and does nothing.
 - Send them with javascript_tool as PointerEvents on the canvas:
   - First `canvas.setPointerCapture = () => {}`. Otherwise the page's handler throws on a synthetic pointerId and nothing is sent.
   - clientX/clientY are CSS pixels. Multiply screenshot coordinates by `window.innerWidth / <screenshot width>`.
@@ -54,7 +54,6 @@ Hold gestures (move a block, drag to Remove, hold to bypass)
 - The rack re-lays out after every move. Take a new screenshot before the next drag; old coordinates are wrong.
 
 Other ways to remove
-- Block strip (bottom panel of a selected block): trash under the name, two clicks (first turns it red, disarms after 4 s).
 - Block editor: trash button top right, two clicks (arm, then confirm).
 - Split: select it, trash at the right of the bottom panel. Blocks left in its branches go with it; drag out the ones to keep first.
 

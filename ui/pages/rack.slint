@@ -157,17 +157,9 @@ export component PluginRack {
     in-out property <int> list-focus: -1;
     private property <length> list-x;
 
-    // The strip's trash, tapped once: a second tap removes the block
-    private property <bool> remove-armed: false;
-
     changed selected-instance-id => {
         root.page = 0;
         root.list-row = -1;
-        root.remove-armed = false;
-    }
-    // The strip closed (a tap on the rack): the block's id above may stay the same
-    changed selected-index => {
-        root.remove-armed = false;
     }
 
     private property <bool> has-selection: root.selected-index >= 0
@@ -178,8 +170,6 @@ export component PluginRack {
     private property <length> drag-dx;
     private property <length> drag-dy;
     private property <bool> drag-moved: false;
-    // A block is held: the canvas must not scroll under the finger
-    private property <bool> holding: false;
     private property <PositionedNode> dragged: root.positioned-nodes[max(0, min(root.positioned-nodes.length - 1, root.drag-index))];
     // Drop point in layout units
     private property <float> drop-x: root.dragged.x + root.cell-width / 2 + root.drag-dx / 1px;
@@ -238,8 +228,10 @@ export component PluginRack {
             flick := Flickable {
                 content-width: canvas-area.content-width;
                 content-height: canvas-area.content-height;
-                interactive: !root.holding && (canvas-area.content-width > canvas-area.width
-                    || canvas-area.content-height > canvas-area.height);
+                // Never turned off while a block is pressed: it would miss the
+                // release, and pan with the mouse although the button is up
+                interactive: canvas-area.content-width > canvas-area.width
+                    || canvas-area.content-height > canvas-area.height;
 
                 canvas := Rectangle {
                     width: canvas-area.content-width;
@@ -408,10 +400,8 @@ export component PluginRack {
                         node-ta := DragArea {
                             grabbed => {
                                 node-el.lifted = false;
-                                root.holding = true;
                             }
                             let-go(cancelled) => {
-                                root.holding = false;
                                 if (root.drag-index == idx) {
                                     if (!cancelled) {
                                         if (root.over-trash) {
@@ -448,9 +438,11 @@ export component PluginRack {
                             }
                         }
 
-                        // Hold: lift the block, to move it (drag) or bypass it (release)
+                        // Hold: lift the block, to move it (drag) or bypass it (release).
+                        // The Flickable passes a press on after 100ms, and may turn it into
+                        // a scroll for 500ms: lift after that, so it cannot take the block back
                         Timer {
-                            interval: 350ms;
+                            interval: 420ms;
                             running: node-ta.pressed && !node-el.lifted;
                             triggered => {
                                 node-el.lifted = true;
@@ -553,11 +545,7 @@ export component PluginRack {
             height: root.strip-height;
             background: Theme.panel;
             // A tap beside a control stays here instead of clearing the selection
-            TouchArea {
-                clicked => {
-                    root.remove-armed = false;
-                }
-            }
+            TouchArea { }
 
             Rectangle {
                 y: 0;
@@ -624,7 +612,6 @@ export component PluginRack {
                             icon: "power";
                             active: !root.sel.bypassed;
                             clicked => {
-                                root.remove-armed = false;
                                 root.toggle-bypass-clicked(root.sel.instance-id);
                             }
                         }
@@ -632,31 +619,7 @@ export component PluginRack {
                             width: Theme.touch-target;
                             icon: "edit";
                             clicked => {
-                                root.remove-armed = false;
                                 root.edit-clicked(root.sel.instance-id);
-                            }
-                        }
-                        // Two taps, as in the block editor: the first turns it red
-                        Button {
-                            width: Theme.touch-target;
-                            icon: "trash";
-                            variant: root.remove-armed ? "danger" : "secondary";
-                            clicked => {
-                                if (root.remove-armed) {
-                                    root.remove-armed = false;
-                                    root.remove-node-clicked(root.sel.instance-id);
-                                    root.selected-index = -1;
-                                } else {
-                                    root.remove-armed = true;
-                                }
-                            }
-                        }
-                        // Disarms by itself
-                        Timer {
-                            interval: 4s;
-                            running: root.remove-armed;
-                            triggered => {
-                                root.remove-armed = false;
                             }
                         }
                     }

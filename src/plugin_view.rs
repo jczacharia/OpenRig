@@ -27,6 +27,8 @@ thread_local! {
     static ASPECT: Cell<f32> = const { Cell::new(3.0) };
     /// Its width and height, logical pixels
     static SIZE: Cell<(f32, f32)> = const { Cell::new((0.0, 0.0)) };
+    /// A handle is setting its controls (see `turn`): no redraw for each
+    static TURNING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Width over height of the wide plot
@@ -162,12 +164,15 @@ pub(crate) fn setup(app: &App, state: &Arc<AppState>) {
     answer!(on_double_tapped, |app, state, handle| double_tapped(
         &app, state, &handle
     ));
-    events.on_released(released);
+    answer!(on_released, |app, state| released(&app, state));
 }
 
 /// Show the view of the selected block, and hide the others: a plugin has
 /// one view at most (see `view_infer::infer`)
 pub(crate) fn refresh(app: &App, state: &AppState) {
+    if TURNING.get() {
+        return;
+    }
     let controls = Controls::of_selection(app, state);
     let view = controls
         .as_ref()
@@ -200,11 +205,15 @@ pub(crate) fn resized(app: &App, state: &AppState, width: f32, height: f32) {
 pub(crate) fn drag(app: &App, state: &AppState, handle: &str, x: f32, y: f32) {
     if let Some(controls) = Controls::of_selection(app, state) {
         turn(app, state, &controls, handle, x, y);
+        refresh(app, state);
     }
 }
 
-/// Set the controls `handle` stands for, from its place (`x`, `y`)
+/// Set the controls `handle` stands for, from its place (`x`, `y`). The
+/// caller draws the view again, once: Slint loses a row changed twice in the
+/// same event (see `in_place`).
 fn turn(app: &App, state: &AppState, controls: &Controls, handle: &str, x: f32, y: f32) {
+    TURNING.set(true);
     match controls.view.as_deref() {
         Some(PluginView::Eq(display)) => {
             if let Some(band) = band(handle) {
@@ -212,16 +221,17 @@ fn turn(app: &App, state: &AppState, controls: &Controls, handle: &str, x: f32, 
             }
         }
         Some(PluginView::Dynamics(d)) => dynamics_ui::drag(app, controls, d, handle, x, y),
-        Some(PluginView::Scope(scope)) => {
-            scope_ui::drag(app, state, controls, scope, handle, x, y)
-        }
+        Some(PluginView::Scope(scope)) => scope_ui::drag(app, state, controls, scope, handle, x, y),
         Some(PluginView::StepGrid(_)) | None => {}
     }
+    TURNING.set(false);
 }
 
-/// The handle dragged was let go
-pub(crate) fn released() {
+/// The handle dragged was let go: the view is drawn again, for the time
+/// across that the drag held still
+pub(crate) fn released(app: &App, state: &AppState) {
     scope_ui::released();
+    refresh(app, state);
 }
 
 /// A handle was double-tapped: an EQ band with a switch goes on or off, any
@@ -238,7 +248,7 @@ pub(crate) fn double_tapped(app: &App, state: &AppState, handle: &str) {
     // The drag says which controls, the place does not matter
     controls.to_default = true;
     turn(app, state, &controls, handle, 0.5, 0.5);
-    released();
+    released(app, state);
 }
 
 /// `rows` in the model `current`, changed in place when it has as many: a
@@ -345,7 +355,7 @@ mod tests {
         assert_eq!(within(&port(-24.0, 24.0), 90.0), Some(24.0));
         // Bounds the wrong way round, or missing
         assert_eq!(within(&port(24.0, -24.0), -90.0), Some(-24.0));
-        assert_eq!(within(&port(f32::NAN, 1.0), 0.5), None);
+        assert_eq!(within(&port(f32::NAN, f32::NAN), 0.5), None);
     }
 
     #[test]

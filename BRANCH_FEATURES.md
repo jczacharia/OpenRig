@@ -33,8 +33,8 @@ Suggested title: `feat(ui): easier editing on a touchscreen`
   finger movement no longer cancels it.
 
 **Rack**
-- The strip at the bottom has a bin to remove the selected block. The first tap turns it red, the
-  second removes the block. It resets itself after 4 seconds.
+- The rack no longer follows the mouse after a quick click on a block. Holding a block to lift it
+  takes slightly longer: about half a second.
 - Tapping between the controls of the strip or the split panel no longer closes it.
 
 **Presets page**
