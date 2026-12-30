@@ -637,6 +637,7 @@ component MasterPanel inherits Rectangle {
                 }
 
                 Segmented {
+                    height: Theme.touch-target;
                     options: ["LOW CUT", "LOW", "MID 1", "MID 2", "HIGH", "HIGH CUT"];
                     current-index: root.edit.band;
                     activated(i) => {

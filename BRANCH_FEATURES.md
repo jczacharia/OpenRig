@@ -11,6 +11,7 @@ Each numbered section is one pull request, in the order to send them.
 | 4 | Clear text on a rotated screen (Slint 1.19) | Pi users with a rotated screen | Large | High |
 | 5 | Raspberry Pi update fixes and faster builds | People who build OpenRig | Small | Low |
 | 6 | Development switches | Developers | Small | Low, but touches sign-in |
+| 7 | Fine control of knobs and sliders by touch | Everyone | Small | Low |
 
 ## 1. Easier editing on a touchscreen
 
@@ -118,6 +119,17 @@ Suggested title: `feat(dev): window size and local sign-in switches`
 
 Why last: only developers gain from it, and the maintainer may not want a way around the password.
 Ask first, or offer the window size alone.
+
+## 7. Fine control of knobs and sliders by touch
+
+Not in pull request 1 (#451), and it needs that one merged first.
+Suggested title: `feat(ui): fine control of knobs and sliders by touch`
+
+- Drag a knob up or down to get near the value, then left or right to fine-tune it: 40 pixels change
+  it by 1 %. On a slider it is the other way round.
+- Lifting the finger no longer changes the value.
+- A knob takes 300 pixels for its full range instead of 160.
+- Touching a slider no longer makes it jump to the finger: drag it from where it is.
 
 ## Stays in this branch
 

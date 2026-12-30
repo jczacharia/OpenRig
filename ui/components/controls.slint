@@ -2,7 +2,7 @@ import { Features } from "../features.slint";
 import { Theme } from "../theme.slint";
 import { Encoder } from "../encoder.slint";
 import { Icon } from "icon.slint";
-import { DragArea } from "drag_area.slint";
+import { DragFeel, ValueDrag } from "value_drag.slint";
 
 export { Icon }
 
@@ -351,6 +351,7 @@ export component Toggle inherits Rectangle {
 // ---------------------------------------------------------------------------
 // Horizontal slider (value in [minimum, maximum]). Controlled: shows the live
 // drag value while pressed, then `value` (owned by the parent / backend).
+// A drag moves the thumb from where it is; a drag up or down fine-tunes.
 // Double tap: back to `default-value`.
 // ---------------------------------------------------------------------------
 export component Slider inherits Rectangle {
@@ -412,23 +413,18 @@ export component Slider inherits Rectangle {
         }
     }
 
-    ta := DragArea {
+    ta := ValueDrag {
         enabled: root.enabled;
-        function update(px: length) {
-            let value = root.minimum + (root.maximum - root.minimum)
-                * max(0, min(1, (px - root.thumb / 2) / max(1px, root.width - root.thumb)));
-            // Only report real moves (each one reaches the audio engine)
-            if (value != root.live-value) {
-                root.live-value = value;
-                root.changed(value);
-            }
-        }
-        grabbed => {
+        horizontal: true;
+        // The thumb stays under the finger
+        coarse-travel: max(1px, root.width - root.thumb);
+        began => {
             root.live-value = root.value;
-            self.update(self.mouse-x);
+            self.position = root.norm;
         }
-        dragged => {
-            self.update(self.mouse-x);
+        turned => {
+            root.live-value = root.minimum + (root.maximum - root.minimum) * self.position;
+            root.changed(root.live-value);
         }
         double-tapped => {
             root.changed(root.default-value);
@@ -450,8 +446,9 @@ global KnobPaths {
 }
 
 // ---------------------------------------------------------------------------
-// Rotary knob: 270 degree arc, drag vertically to change. Controlled like
-// Slider: live value while dragging, then the parent-owned `value`.
+// Rotary knob: 270 degree arc, drag vertically to change, horizontally to
+// fine-tune. Controlled like Slider: live value while dragging, then the
+// parent-owned `value`.
 // Double tap: back to `default-value`. Hold without moving: swap with the
 // value before the last change (A/B compare).
 // ---------------------------------------------------------------------------
@@ -502,7 +499,6 @@ export component Knob inherits Rectangle {
         && root.knob-style != "domed";
     private property <bool> hot: root.lit || ta.pressed;
     private property <float> start-norm: 0;
-    private property <length> start-y: 0;
     private property <float> pending: 0;
 
     width: root.size;
@@ -636,25 +632,21 @@ export component Knob inherits Rectangle {
     }
 
 
-    ta := DragArea {
+    ta := ValueDrag {
         enabled: root.enabled;
-        grabbed => {
+        // Whole numbers: 40px a step at most, a knob of few steps would seem stuck
+        fine-travel: root.integer
+            ? max(DragFeel.vertical, min(DragFeel.horizontal, (root.maximum - root.minimum) * 40px))
+            : DragFeel.horizontal;
+        began => {
             root.live-value = root.value;
             root.start-norm = root.norm;
+            self.position = root.norm;
             root.moved = false;
             root.held = false;
         }
-        drag-started => {
-            // The value follows from here, without a jump
-            root.start-y = self.mouse-y;
-        }
-        dragged => {
-            if (!self.dragging) {
-                return;
-            }
-            // 160px of vertical travel = full range
-            root.pending = root.minimum + (root.maximum - root.minimum)
-                * max(0, min(1, root.start-norm + (root.start-y - self.mouse-y) / 160px));
+        turned => {
+            root.pending = root.minimum + (root.maximum - root.minimum) * self.position;
             if (root.integer) {
                 root.pending = round(root.pending);
             }
@@ -664,7 +656,7 @@ export component Knob inherits Rectangle {
                 root.changed(root.pending);
             }
         }
-        let-go(cancelled) => {
+        ended(cancelled) => {
             if (root.moved) {
                 // The value before this drag
                 root.previous = root.minimum + (root.maximum - root.minimum) * root.start-norm;
@@ -686,6 +678,7 @@ export component Knob inherits Rectangle {
             // Shown at once, and where a drag from here starts
             root.live-value = root.previous;
             root.start-norm = root.norm;
+            ta.position = root.norm;
             root.set(root.previous);
         }
     }

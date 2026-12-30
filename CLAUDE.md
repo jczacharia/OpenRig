@@ -41,7 +41,8 @@ Setup
 What works with the normal mouse/keyboard tools
 - Click: select a block, press buttons, switch pages.
 - Double-click a block: open its editor. Double-click a knob: reset to default.
-- Vertical drag on a knob: change it (about 30 px per 23 %). Mouse wheel does nothing.
+- Vertical drag on a knob: change it (the first 10 px do nothing, then 300 px = full range). Horizontal drag: fine-tune it (40 px = 1 %). Mouse wheel does nothing.
+- Slider: drag it (a click does not move it). Vertical drag: fine-tune it (40 px = 1 %).
 - Typing into a focused search field.
 
 Hold gestures (move a block, drag to Remove, hold to bypass)

@@ -371,6 +371,12 @@ What OpenRig does, in more technical detail than the
   plugin's order). Hold (about half a second) and
   release in place to bypass, hold and drag to move a block anywhere,
   including into a split branch. A quick swipe scrolls the rack.
+- **Fine control by touch**: a vertical drag turns a knob (300 px for its full
+  range), a horizontal one fine-tunes it (40 px for 1 %). On a slider it is the
+  other way round: along the track to move it, up or down to fine-tune. A drag
+  can go from coarse to fine without lifting, then stays fine until the finger
+  lifts. The value holds once the finger rests for 0.25 s, until it moves 8 px,
+  and a slip under 6 px as the finger lifts is taken back.
 - **Real-time safe audio**: chains are built off the audio thread and swapped
   with a 20 ms equal-power crossfade. Parameters, bypass (10 ms ramp), A/B and
   mix changes are applied live without rebuilding. The JACK callback does no
