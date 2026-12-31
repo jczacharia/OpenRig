@@ -134,14 +134,16 @@ make -C os install-app-rpi5 PEDAL=root@openrig-1a2b.local
 
 `app-<board>` builds the app again, then `images/app.raucb` for the system
 of the last image build; nothing else of the image is touched. A one-line
-change takes about two minutes on x86_64, against five to six for
-`x86_64-pedalboard-rebuild x86_64` and a new image. `install-app-<board>`
+change takes under a minute for the Raspberry Pi 5 on a 16-thread PC, against
+about three and a half for `rpi5-pedalboard-rebuild rpi5` and a new image. `install-app-<board>`
 sends the bundle over SSH (`SSH="ssh -i key"` for another key), installs it
 and restarts the app, which then runs the new build as a trial, like any app
 update.
 
-The app is built incrementally there (images and releases are not), each kind
-in its own target directory; a later image build takes this app as it is until
+The app is built incrementally there, in many small parts and with no LTO at
+all (images and releases are not: 16 parts, thin LTO inside each crate); on a
+Pi 5, `pedalboard-bench` finds no difference in speed. Each kind has its own
+target directory; a later image build takes this app as it is until
 `x86_64-pedalboard-rebuild`. `just os-deploy-release` installs an app built
 like a release. The
 pedalboard must run the same system (`OS_ID`) as the last image build and

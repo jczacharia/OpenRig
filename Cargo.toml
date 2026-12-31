@@ -175,6 +175,10 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 
+# As for dev builds: Slint's compiler runs on every change to ui/ or src/
+[profile.release.build-override]
+opt-level = 3
+
 [patch.crates-io]
 # Slint's KMS backend with fixes not released yet (touch on a rotated
 # screen, no crash without xkb data, DRM card choice): see its PATCHED.md

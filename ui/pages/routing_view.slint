@@ -838,9 +838,6 @@ export component RoutingView inherits Rectangle {
     callback set-fold(int, int);
     callback toggle(int, string);            // "mute" | "solo" | "invert"
 
-    width: 100%;
-    height: 100%;
-
     if !root.available: EmptyState {
         icon: "routing";
         title: "Audio is off";

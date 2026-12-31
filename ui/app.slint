@@ -1507,7 +1507,9 @@ export component App inherits Window {
             }
         }
 
-        // View content
+        // View content. The pages fill it by themselves (`inherits Rectangle`):
+        // a `width: 100%` or `height: 100%` on a page's root makes Slint merge
+        // the page into App's code, which then takes minutes to compile
         Rectangle {
             vertical-stretch: 1;
             background: Theme.background;
@@ -1709,7 +1711,7 @@ export component App inherits Window {
                     root.set-auto-engage(root.selected-instance-id, on);
                 }
                 colors: root.block-colors;
-                color: root.selected-color;
+                block-color: root.selected-color;
                 color-value: root.selected-color-value;
                 auto-color: root.selected-auto-color;
                 midi-available: root.midi-available;

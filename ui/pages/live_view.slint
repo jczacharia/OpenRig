@@ -233,9 +233,6 @@ export component LiveView inherits Rectangle {
     private property <string> new-name;
     private property <bool> beat;
 
-    width: 100%;
-    height: 100%;
-
     // Tempo LED: a short flash on every beat
     Timer {
         interval: 60s / max(1, root.tempo);

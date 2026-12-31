@@ -79,7 +79,7 @@ component Wire inherits Rectangle {
 
 // Signal-chain view: scrollable canvas with nodes laid out by the backend,
 // and the quick controls of the selected block at the bottom.
-export component PluginRack {
+export component PluginRack inherits Rectangle {
     in property <[PositionedNode]> positioned-nodes: [];
     in property <[Connector]> connectors: [];
     in property <float> chain-width: 0.0;
@@ -202,9 +202,6 @@ export component PluginRack {
     pure function pan-label(p: float) -> string {
         p < -0.005 ? "L " + round(-p * 100) : p > 0.005 ? "R " + round(p * 100) : "C"
     }
-
-    width: 100%;
-    height: 100%;
 
     // The bottom panels overlay the canvas, which keeps room for them: the
     // blocks do not move when one is selected (a double tap stays on it)

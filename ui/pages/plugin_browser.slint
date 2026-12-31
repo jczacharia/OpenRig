@@ -28,7 +28,7 @@ export global CategoryCode {
 // makes the effect a favorite.
 // A computer keyboard types into the search from anywhere on the page
 // (app.slint); a tap on the field opens the on-screen keyboard.
-export component PluginBrowser {
+export component PluginBrowser inherits Rectangle {
     in property <[PluginItem]> plugins: [];
     in property <int> total: 0;
     in property <int> selected-index: 0;    // the encoder's row; -1: the Favorites chip
@@ -46,9 +46,6 @@ export component PluginBrowser {
 
     private property <[string]> categories: ["Distortion", "Dynamics", "Filter", "Modulation",
         "Pitch", "Delay", "Reverb", "Simulator", "Utility", "Generator", "Routing", "Unknown"];
-
-    width: 100%;
-    height: 100%;
 
     VerticalLayout {
         padding-top: Theme.space-md;

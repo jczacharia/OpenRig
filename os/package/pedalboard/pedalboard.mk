@@ -53,11 +53,16 @@ PEDALBOARD_CARGO_ENV += \
 	CARGO_PROFILE_RELEASE_LTO=false
 
 # Incremental for the quick app builds (pedalboard-app below): a one-line
-# change then rebuilds in about half the time. Images and releases are not.
+# change then rebuilds only the parts it touches. Many small parts, and no
+# LTO between them (`false` still means thin LTO inside each crate, which
+# compiles every part again). Images and releases are not.
 # Each has its own target directory: in one, going from one to the other
 # compiles every crate again.
 ifeq ($(PEDALBOARD_INCREMENTAL),y)
-PEDALBOARD_CARGO_ENV += CARGO_PROFILE_RELEASE_INCREMENTAL=true
+PEDALBOARD_CARGO_ENV += \
+	CARGO_PROFILE_RELEASE_INCREMENTAL=true \
+	CARGO_PROFILE_RELEASE_CODEGEN_UNITS=256 \
+	CARGO_PROFILE_RELEASE_LTO=off
 PEDALBOARD_CARGO_TARGET = $(@D)/target
 else
 PEDALBOARD_CARGO_TARGET = $(@D)/target-release

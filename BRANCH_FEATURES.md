@@ -104,7 +104,14 @@ Suggested title: `fix(os): app updates over SSH, and faster builds`
 **Builds**
 - Quick builds and release builds are kept apart, so switching between them no longer recompiles
   everything.
-- Slint's part of a development build takes about 1 second instead of 70. The first build is longer.
+- Slint's part of a development build takes about 1 second instead of 70, and of a pedal build 2
+  instead of 10. The first build is longer.
+- After a one-line change to a page, `just os-deploy` builds the app in about 50 seconds instead of
+  3 minutes, and a release-style build takes under 3 minutes instead of more than 4 (16-thread PC).
+  - The pages no longer set their size to 100%. That made Slint put all 13 pages in one huge block
+    of code, which a single core had to compile. They look exactly the same.
+  - Quick builds compile in smaller parts and skip link-time optimization. Images and releases keep
+    it. The pedal's benchmark shows no difference in audio load.
 - You can put your own SSH key in the image, so a new card accepts SSH from its first start.
 
 Why fifth: real bugs, but they mostly affect people who build and install OpenRig themselves.

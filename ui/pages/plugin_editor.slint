@@ -563,7 +563,7 @@ component SettingsSheet inherits Rectangle {
 
 // Plugin parameter editor: header with bypass + scrollable grid of controls
 // generated from the plugin's parameter list.
-export component PluginEditor {
+export component PluginEditor inherits Rectangle {
     in property <int> instance-id: -1;
     in property <string> plugin-name: "";
     in property <string> category: "";
@@ -625,7 +625,7 @@ export component PluginEditor {
     in property <bool> pedal-auto: false;           // on when the pedal moves, off at rest heel down
     callback pedal-auto-toggled(bool);
     in property <[ColorChoice]> colors: [];         // block palette
-    in property <string> color: "";                 // colour of this block ("" = default)
+    in property <string> block-color: "";                 // colour of this block ("" = default)
     in property <color> color-value;
     in property <color> auto-color;                 // "Auto": the colour of its family
     in property <string> models-dir: "";
@@ -727,9 +727,6 @@ export component PluginEditor {
     private property <string> renaming: "";
     private property <string> setting-name: "";
     private property <bool> color-picker-open: false;
-
-    width: 100%;
-    height: 100%;
 
     if root.instance-id < 0 && root.plugin-name == "": EmptyState {
         icon: "plug";
@@ -1858,15 +1855,15 @@ export component PluginEditor {
                     height: 44px;
                     border-radius: Theme.radius-md;
                     background: k == 0 ? root.auto-color : c.color;
-                    border-width: c.name == root.color ? 3px : 1px;
-                    border-color: c.name == root.color ? Theme.accent : Theme.border-strong;
+                    border-width: c.name == root.block-color ? 3px : 1px;
+                    border-color: c.name == root.block-color ? Theme.accent : Theme.border-strong;
                 }
                 Text {
                     y: 56px;
                     width: parent.width;
                     height: 20px;
                     text: c.label;
-                    color: c.name == root.color ? Theme.accent : Theme.text-secondary;
+                    color: c.name == root.block-color ? Theme.accent : Theme.text-secondary;
                     font-size: Theme.font-small;
                     horizontal-alignment: center;
                 }

@@ -38,9 +38,6 @@ export component HardwareView inherits Rectangle {
     in property <int> encoder-index: 0;
     in property <bool> encoder-adjusting: false;
 
-    width: 100%;
-    height: 100%;
-
     // Scrolls the page so that a row (y in the page, height h) is in sight
     function reveal(y: length, h: length) {
         if (y < -list.content-y) {

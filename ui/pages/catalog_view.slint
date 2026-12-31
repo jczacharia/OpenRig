@@ -99,7 +99,7 @@ component Progress inherits Rectangle {
 }
 
 // Plugin store: search, families, a grid of entries and the page of one
-export component CatalogView {
+export component CatalogView inherits Rectangle {
     in property <[CatalogItem]> items: [];
     in property <[CatalogFamily]> families: [];
     in property <string> query: "";
@@ -119,9 +119,6 @@ export component CatalogView {
     private property <bool> searching: false;
     private property <length> gap: Theme.space-md;
     private property <length> card-h: 128px;
-
-    width: 100%;
-    height: 100%;
 
     VerticalLayout {
         padding-top: Theme.space-md;
