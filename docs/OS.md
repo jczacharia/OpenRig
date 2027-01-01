@@ -97,6 +97,14 @@ nothing either and doubled the app's link time.
 On the Raspberry Pi 5 the Rust code is compiled for its CPU
 (`target-cpu=cortex-a76`), as the C++ is, and linked with the lld that comes
 with rustc.
+Its image is built with GCC 15 (Bootlin's "bleeding-edge" toolchain):
+NeuralAudio has a faster convolution for ARM that it only turns on from that
+version. Measured with `pedalboard-bench` on a Pi 5, four NAM blocks in a row
+with a 128-frame buffer: 49 % load with GCC 14, 31 % with GCC 15 and
+`WAVENET_FRAMES` at 128 (`native/CMakeLists.txt`). x86_64 stays on GCC 14:
+there it takes GCC 16. Buildroot does not notice a change of toolchain in an
+existing output: move `os/output/<board>` away, or run `<board>-clean`, then
+build the image again.
 Slint's KMS backend is a patched copy in `third_party/` (see its
 `PATCHED.md`): it could not display on drivers without framebuffer
 modifiers (virtio-gpu in QEMU), and touch did not turn with the screen.

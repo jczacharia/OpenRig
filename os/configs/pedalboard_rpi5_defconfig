@@ -2,7 +2,9 @@ BR2_aarch64=y
 BR2_cortex_a76=y
 BR2_TOOLCHAIN_EXTERNAL=y
 BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
-BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_AARCH64_GLIBC_STABLE=y
+# GCC 15, not the "stable" 14: NeuralAudio has a faster convolution for ARM
+# that it only turns on from GCC 15 (a third less load per NAM block)
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_AARCH64_GLIBC_BLEEDING_EDGE=y
 BR2_GLOBAL_PATCH_DIR="board/raspberrypi/patches $(BR2_EXTERNAL_PEDALBOARD_PATH)/board/common/patches $(BR2_EXTERNAL_PEDALBOARD_PATH)/board/rpi5/patches"
 BR2_DOWNLOAD_FORCE_CHECK_HASHES=y
 BR2_OPTIMIZE_2=y

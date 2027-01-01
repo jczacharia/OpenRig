@@ -117,8 +117,11 @@ Suggested title: `fix(os): app updates over SSH, and faster builds`
     of code, which a single core had to compile. They look exactly the same.
   - Quick builds compile in smaller parts and skip link-time optimization. Images and releases keep
     it. The pedal's benchmark shows no difference in audio load.
-- The Rust code is compiled for the Raspberry Pi 5's own CPU, as NAM already was. Any gain in audio
-  load is not measured yet.
+- NAM blocks take about a third less CPU on the Raspberry Pi 5: four in a row went from 49 % to 31 %
+  load (`pedalboard-bench`). The image is built with GCC 15, which turns on a faster calculation in
+  NAM's library, and NAM processes 128 samples at once instead of 64.
+- The Rust code is compiled for the Raspberry Pi 5's own CPU, as NAM already was. It makes no
+  measurable difference to NAM blocks.
 - You can put your own SSH key in the image, so a new card accepts SSH from its first start.
 
 Why fifth: real bugs, but they mostly affect people who build and install OpenRig themselves.
