@@ -94,6 +94,9 @@ without LTO. Measured on x86_64 (thread CPU time, same machine): opt-level
 1024x600) and leaves the audio path as it was (the NAM C++ is `-O3`
 anyway); thin LTO added nothing measurable and 8 MB to the binary, fat LTO
 nothing either and doubled the app's link time.
+On the Raspberry Pi 5 the Rust code is compiled for its CPU
+(`target-cpu=cortex-a76`), as the C++ is, and linked with the lld that comes
+with rustc.
 Slint's KMS backend is a patched copy in `third_party/` (see its
 `PATCHED.md`): it could not display on drivers without framebuffer
 modifiers (virtio-gpu in QEMU), and touch did not turn with the screen.
@@ -134,8 +137,8 @@ make -C os install-app-rpi5 PEDAL=root@openrig-1a2b.local
 
 `app-<board>` builds the app again, then `images/app.raucb` for the system
 of the last image build; nothing else of the image is touched. A one-line
-change takes under a minute for the Raspberry Pi 5 on a 16-thread PC, against
-about three and a half for `rpi5-pedalboard-rebuild rpi5` and a new image. `install-app-<board>`
+change takes about 15 s in Rust and 45 s in `ui/` for the Raspberry Pi 5 on a
+16-thread PC, against minutes for `rpi5-pedalboard-rebuild rpi5` and a new image. `install-app-<board>`
 sends the bundle over SSH (`SSH="ssh -i key"` for another key), installs it
 and restarts the app, which then runs the new build as a trial, like any app
 update.

@@ -106,12 +106,17 @@ Suggested title: `fix(os): app updates over SSH, and faster builds`
   everything.
 - Slint's part of a development build takes about 1 second instead of 70, and of a pedal build 2
   instead of 10. The first build is longer.
-- After a one-line change to a page, `just os-deploy` builds the app in about 50 seconds instead of
-  3 minutes, and a release-style build takes under 3 minutes instead of more than 4 (16-thread PC).
+- After a one-line change, `just os-deploy` builds the app in about 15 seconds (Rust) or 45 seconds
+  (a page) instead of 3 minutes (16-thread PC).
+  - The screens are a crate of their own (`crates/openrig-ui`), so a Rust change no longer compiles
+    them again.
+  - The pedal's app is linked with lld, which comes with Rust.
   - The pages no longer set their size to 100%. That made Slint put all 13 pages in one huge block
     of code, which a single core had to compile. They look exactly the same.
   - Quick builds compile in smaller parts and skip link-time optimization. Images and releases keep
     it. The pedal's benchmark shows no difference in audio load.
+- The Rust code is compiled for the Raspberry Pi 5's own CPU, as NAM already was. Any gain in audio
+  load is not measured yet.
 - You can put your own SSH key in the image, so a new card accepts SSH from its first start.
 
 Why fifth: real bugs, but they mostly affect people who build and install OpenRig themselves.

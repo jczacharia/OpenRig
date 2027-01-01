@@ -32,3 +32,9 @@ git_release_name = "v{{ version }}"
 name = "openrig-rig"
 release = false
 git_tag_name = "openrig-rig-v{{ version }}"
+
+# The screens of the app: part of it, no release of their own
+[[package]]
+name = "openrig-ui"
+release = false
+git_tag_name = "openrig-ui-v{{ version }}"

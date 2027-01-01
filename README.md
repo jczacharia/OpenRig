@@ -294,6 +294,7 @@ native/                  C wrapper around NeuralAudio, built with CMake by build
 third_party/NeuralAudio  Submodule: NAM Core + RTNeural
 third_party/i-slint-backend-linuxkms  Patched Slint KMS backend (see its PATCHED.md)
 ui/                      Slint UI (app.slint, types.slint, pages/, components/, theme.slint)
+crates/openrig-ui        Compiles ui/: a crate of its own, so a Rust change does not compile it again
 os/                      Buildroot external tree: Pi 5 / x86_64 images, RAUC updates, init scripts
 docs/                    Features, OS image, live (scenes, setlists, tempo), MIDI, routing, store, neural amp models (NAM)
 ```

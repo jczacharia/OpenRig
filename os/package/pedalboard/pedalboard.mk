@@ -69,6 +69,14 @@ PEDALBOARD_CARGO_TARGET = $(@D)/target-release
 endif
 PEDALBOARD_CARGO_ENV += CARGO_TARGET_DIR=$(PEDALBOARD_CARGO_TARGET)
 
+# Raspberry Pi 5: Rust code for its CPU too, not for any 64-bit ARM (the C++
+# gets -mcpu from the toolchain), linked with the lld that comes with rustc:
+# seconds faster than GNU ld, rustc's default on this target
+ifeq ($(BR2_cortex_a76),y)
+PEDALBOARD_CARGO_ENV += \
+	CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-cpu=cortex-a76 -C link-arg=-fuse-ld=lld -C link-arg=-B$(HOST_DIR)/lib/rustlib/$(RUSTC_HOST_NAME)/bin/gcc-ld"
+endif
+
 # The cargo infrastructure vendors the crates when it downloads a source
 # archive; a local source is not downloaded, so vendor it before each
 # build (cargo is ready by then, unlike at the rsync step). Before the

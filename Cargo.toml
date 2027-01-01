@@ -7,11 +7,12 @@ license = "GPL-3.0-or-later"
 rust-version = "1.99"
 resolver = "3"
 
-# The app and the crates it shares with other projects (the rig format
-# with the community site). Both are built, checked and tested from here.
+# The app, its screens (ui/, a crate of their own: other changes do not
+# compile them again) and the rig format, shared with the community site.
+# All are built, checked and tested from here.
 [workspace]
-members = [".", "crates/openrig-rig"]
-default-members = [".", "crates/openrig-rig"]
+members = [".", "crates/openrig-rig", "crates/openrig-ui"]
+default-members = [".", "crates/openrig-rig", "crates/openrig-ui"]
 
 [lib]
 name = "pedalboard"
@@ -37,14 +38,14 @@ required-features = ["nam"]
 [features]
 default = ["winit", "headless", "lv2", "nam", "tone3000", "midi", "update", "store", "rigs-online", "remote"]
 # Desktop window (X11 / Wayland)
-winit = ["slint/backend-winit", "slint/renderer-femtovg"]
+winit = ["openrig-ui/winit", "slint/backend-winit", "slint/renderer-femtovg"]
 # Full screen straight on the display (DRM/KMS + libinput), without X11 or
 # Wayland: the pedalboard OS image. With winit too, it is the fallback when
 # there is no display server. Needs libinput, libxkbcommon, libgbm and EGL.
-kms = ["slint/backend-linuxkms-noseat", "slint/renderer-femtovg"]
+kms = ["openrig-ui/kms", "slint/backend-linuxkms-noseat", "slint/renderer-femtovg"]
 # Runs without a touchscreen: the UI is drawn in memory (software
 # renderer) and streamed to a phone or tablet by the web remote
-headless = ["slint/renderer-software", "slint/software-renderer-path"]
+headless = ["openrig-ui/headless", "slint/renderer-software", "slint/software-renderer-path"]
 # Real LV2 hosting through liblilv (system library: liblilv-dev / lilv)
 lv2 = ["dep:lilv", "dep:lv2_raw"]
 # Footswitches and rotary encoder on Raspberry Pi GPIO
@@ -95,6 +96,8 @@ crossbeam-channel = "0.5"  # Lock-free channels for RT-safe communication
 
 # Shareable rigs (.openrig): the format, shared with the community site
 openrig-rig = { path = "crates/openrig-rig" }
+# The screens (ui/), compiled by Slint
+openrig-ui = { path = "crates/openrig-ui" }
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
@@ -153,7 +156,6 @@ webpki-roots = "1"  # handshake test of src/https.rs (already in ureq)
 tower = { version = "0.5", default-features = false, features = ["util"] }  # router tests of the remote (already in axum)
 
 [build-dependencies]
-slint-build = "1.19"
 cmake = { version = "0.1.54", optional = true }
 
 # The convolution must keep up in real time even in debug builds
