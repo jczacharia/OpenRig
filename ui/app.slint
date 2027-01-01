@@ -404,6 +404,7 @@ export component App inherits Window {
     in-out property <bool> stereo-mode: false;
     in-out property <bool> audio-running: false;
     in-out property <Levels> levels;
+    callback reset-max-levels();
     in-out property <bool> demo-plugins: false;    // no real LV2 plugins found
     // Resource monitor
     in-out property <ResourceStatus> resources: {
@@ -1516,6 +1517,9 @@ export component App inherits Window {
 
             if root.current-view == View.rack: PluginRack {
                 levels: root.levels;
+                reset-max-levels => {
+                    root.reset-max-levels();
+                }
                 positioned-nodes: root.positioned-nodes;
                 connectors: root.connectors;
                 chain-width: root.chain-width;

@@ -358,7 +358,7 @@ What OpenRig does, in more technical detail than the
   reverb teal, delay green, modulation blue, pitch lime…) or with a colour picked in the
   block editor. The UI is styled like dark, minimal hardware: near-square
   corners, amber accent, key-like buttons with status LEDs, recessed displays,
-  input / output LED meters with clip LEDs on the rack, knobs tinted with the block's colour, LED
+  input / output LED meters with clip LEDs, the peak in dB and the highest peak (tap it to reset) on the rack, knobs tinted with the block's colour, LED
   tuner ramp, footswitch tiles on the Live page. Tap to select:
   the block's controls show at the bottom of the rack (five per page)
   for quick tweaks: knobs, switches, and lists that open just above the

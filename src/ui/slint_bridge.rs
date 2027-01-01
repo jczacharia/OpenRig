@@ -478,8 +478,11 @@ const METER_FALL_DB_PER_S: f32 = 24.0;
 /// Peak at which a clip LED lights, and for how long
 const CLIP_PEAK: f32 = 0.99;
 const CLIP_HOLD_S: f32 = 1.5;
+/// How long the dB readouts keep a peak: long enough to read
+const PEAK_HOLD_S: f32 = 1.0;
 
-/// The level meters as shown: instant rise, slow fall, latched clip LEDs
+/// The level meters as shown: instant rise, slow fall, latched clip LEDs,
+/// the peaks in dB, held for a moment, and the highest ones until reset
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MeterView {
     /// Input, left and right output, 0..1 over [METER_FLOOR_DB, 0 dBFS]
@@ -488,22 +491,60 @@ pub struct MeterView {
     pub clip_out: bool,
     clip_in_left: f32,
     clip_out_left: f32,
+    /// Input and output (louder side): peak held, and seconds left to hold it
+    held: [(f32, f32); 2],
+    /// Input and output (louder side): highest peak since the last reset
+    max: [f32; 2],
+}
+
+/// A peak in dBFS with `decimals` digits
+fn peak_label(peak: f32, decimals: usize) -> String {
+    let db = 20.0 * peak.log10();
+    if db < METER_FLOOR_DB {
+        return format!("<{METER_FLOOR_DB} dB");
+    }
+    let scale = 10f32.powi(decimals as i32);
+    // + 0.0: a rounded -0.0 would read "-0"
+    let db = (db * scale).round() / scale + 0.0;
+    format!("{db:.decimals$} dB")
 }
 
 /// LED segments per bar, as in ui/components/level_meter.slint
 const METER_SEGMENTS: usize = 24;
 
 impl MeterView {
-    /// What the display shows: lit segments per bar and clip LEDs. The UI
-    /// is only updated when this changes, since every update repaints the
-    /// whole screen.
-    pub fn lit(&self) -> ([usize; 3], bool, bool) {
+    /// What the display shows: lit segments per bar, clip LEDs, dB
+    /// readouts and maximums. The UI is only updated when this changes, since every
+    /// update repaints the whole screen.
+    pub fn lit(&self) -> ([usize; 3], [bool; 2], [String; 2], [f32; 2]) {
         let segments = |bar: f32| {
             (0..METER_SEGMENTS)
                 .filter(|&k| bar * METER_SEGMENTS as f32 > k as f32)
                 .count()
         };
-        (self.bars.map(segments), self.clip_in, self.clip_out)
+        (
+            self.bars.map(segments),
+            [self.clip_in, self.clip_out],
+            self.readouts(),
+            self.max,
+        )
+    }
+
+    /// The held peaks of the input and the output, in dBFS
+    pub fn readouts(&self) -> [String; 2] {
+        self.held.map(|(peak, _)| peak_label(peak, 0))
+    }
+
+    /// The highest peaks of the input and the output since the last reset,
+    /// in dBFS, and whether they clipped
+    pub fn max_readouts(&self) -> [(String, bool); 2] {
+        self.max
+            .map(|peak| (peak_label(peak, 1), peak >= CLIP_PEAK))
+    }
+
+    /// Forget the highest peaks
+    pub fn reset_max(&mut self) {
+        self.max = [0.0; 2];
     }
 
     /// Fold the peaks of the last `dt` seconds in
@@ -525,7 +566,17 @@ impl MeterView {
             *left > 0.0
         };
         self.clip_in = hold(&mut self.clip_in_left, levels.input);
-        self.clip_out = hold(&mut self.clip_out_left, levels.left.max(levels.right));
+        let output = levels.left.max(levels.right);
+        self.clip_out = hold(&mut self.clip_out_left, output);
+        for ((held, left), peak) in self.held.iter_mut().zip([levels.input, output]) {
+            *left -= dt;
+            if peak >= *held || *left <= 0.0 {
+                (*held, *left) = (peak, PEAK_HOLD_S);
+            }
+        }
+        for (max, peak) in self.max.iter_mut().zip([levels.input, output]) {
+            *max = max.max(peak);
+        }
     }
 }
 
@@ -566,6 +617,43 @@ mod tests {
         }
         assert!(!view.clip_in && view.bars == [0.0; 3]);
     }
+    #[test]
+    fn meter_readouts_hold_the_peak() {
+        let mut view = MeterView::default();
+        assert_eq!(view.readouts(), ["<-48 dB", "<-48 dB"]);
+        let loud = Levels {
+            input: 0.5,
+            left: 0.1,
+            right: 0.97,
+        };
+        view.update(loud, 0.05);
+        assert_eq!(view.readouts(), ["-6 dB", "0 dB"]);
+        // Quieter: the peak stays for a second, then the new level shows
+        let quiet = Levels {
+            input: 0.1,
+            left: 0.1,
+            right: 0.1,
+        };
+        for _ in 0..10 {
+            view.update(quiet, 0.05);
+        }
+        assert_eq!(view.readouts(), ["-6 dB", "0 dB"]);
+        for _ in 0..11 {
+            view.update(quiet, 0.05);
+        }
+        assert_eq!(view.readouts(), ["-20 dB", "-20 dB"]);
+        // The maximums stay until they are reset
+        let max = |view: &MeterView| view.max_readouts().map(|(label, _)| label);
+        assert_eq!(max(&view), ["-6.0 dB", "-0.3 dB"]);
+        view.reset_max();
+        assert_eq!(max(&view), ["<-48 dB", "<-48 dB"]);
+        view.update(quiet, 0.05);
+        assert_eq!(max(&view), ["-20.0 dB", "-20.0 dB"]);
+        // Louder: shows at once
+        view.update(loud, 0.05);
+        assert_eq!(view.readouts(), ["-6 dB", "0 dB"]);
+    }
+
     use crate::plugins::Lv2Host;
     use std::sync::Arc;
 

@@ -22,14 +22,27 @@ component ClipLed inherits Rectangle {
     background: root.lit ? #ff3b30 : #ff3b3020;
 }
 
-// Input / output level meters, in a small recessed display
+// Peak in dB, of a fixed width: the meters stay in place as it changes
+component PeakReadout inherits Text {
+    width: 46px;
+    height: 12px;
+    color: Theme.text-secondary;
+    font-size: 10px;
+    font-weight: Theme.weight-bold;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+}
+
+// Input / output level meters: peak now, bar, and highest peak until tapped, in a small recessed display
 export component LevelMeter inherits Rectangle {
     in property <Levels> levels;
     in property <bool> stereo: false;
+    callback reset-max();
 
-    private property <length> label-width: 28px;
-    private property <length> bar-x: self.label-width + 6px;
-    private property <length> bar-width: self.width - self.bar-x - 6px - 6px - 4px;
+    private property <length> label-x: 6px + 46px + 8px;
+    private property <length> bar-x: self.label-x + 28px;
+    private property <length> bar-width: self.clip-x - 4px - self.bar-x;
+    private property <length> clip-x: max-area.x - 4px - 6px;
 
     height: 44px;
     border-radius: Theme.radius-sm;
@@ -48,9 +61,9 @@ export component LevelMeter inherits Rectangle {
 
     // IN
     Text {
-        x: 6px;
+        x: root.label-x;
         y: 6px;
-        width: root.label-width - 6px;
+        width: 22px;
         height: 12px;
         text: "IN";
         color: Theme.text-muted;
@@ -67,17 +80,22 @@ export component LevelMeter inherits Rectangle {
         level: root.levels.input;
     }
     ClipLed {
-        x: root.width - 6px - self.width;
+        x: root.clip-x;
         y: 7px;
         height: 10px;
         lit: root.levels.clip-in;
     }
+    PeakReadout {
+        x: 6px;
+        y: 6px;
+        text: root.levels.input-db;
+    }
 
     // OUT: one bar in mono, left and right in stereo
     Text {
-        x: 6px;
+        x: root.label-x;
         y: 25px;
-        width: root.label-width - 6px;
+        width: 22px;
         height: 12px;
         text: "OUT";
         color: Theme.text-muted;
@@ -108,9 +126,42 @@ export component LevelMeter inherits Rectangle {
         level: root.levels.right;
     }
     ClipLed {
-        x: root.width - 6px - self.width;
+        x: root.clip-x;
         y: 25px;
         height: 12px;
         lit: root.levels.clip-out;
+    }
+    PeakReadout {
+        x: 6px;
+        y: 25px;
+        text: root.levels.output-db;
+    }
+
+    // Highest peaks, red after a clip: tap to start again
+    max-area := Rectangle {
+        x: root.width - self.width - 1px;
+        y: 1px;
+        width: 58px;
+        height: parent.height - 2px;
+        background: max-ta.pressed ? Theme.accent.with-alpha(0.25) : #ffffff0a;
+        PeakReadout {
+            x: 5px;
+            y: 5px;
+            width: 48px;
+            text: root.levels.input-max;
+            color: root.levels.input-clipped ? #ff3b30 : Theme.text-secondary;
+        }
+        PeakReadout {
+            x: 5px;
+            y: 24px;
+            width: 48px;
+            text: root.levels.output-max;
+            color: root.levels.output-clipped ? #ff3b30 : Theme.text-secondary;
+        }
+        max-ta := TouchArea {
+            clicked => {
+                root.reset-max();
+            }
+        }
     }
 }

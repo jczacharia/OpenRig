@@ -41,6 +41,9 @@ pub(super) fn start_poll_timer(
     let tuner_rx = engine.map(|e| e.tuner_receiver());
     let levels = engine.map(|e| e.levels());
     let mut meters = views::MeterView::default();
+    let reset_max = Rc::new(Cell::new(false));
+    let asked = reset_max.clone();
+    app.on_reset_max_levels(move || asked.set(true));
     let mut save_failed = false;
     let status_age = Rc::new(Cell::new(0.0f32));
     let last_status = Cell::new(0u32);
@@ -105,14 +108,26 @@ pub(super) fn start_poll_timer(
             // Level meters (rack)
             if let Some(levels) = &levels {
                 let shown = meters.lit();
+                if reset_max.take() {
+                    meters.reset_max();
+                }
                 meters.update(levels.take(), POLL_MS as f32 / 1000.0);
                 if meters.lit() != shown {
+                    let [input_db, output_db] = meters.readouts();
+                    let [(input_max, input_clipped), (output_max, output_clipped)] =
+                        meters.max_readouts();
                     app.set_levels(Levels {
                         input: meters.bars[0],
                         left: meters.bars[1],
                         right: meters.bars[2],
                         clip_in: meters.clip_in,
                         clip_out: meters.clip_out,
+                        input_db: input_db.into(),
+                        output_db: output_db.into(),
+                        input_max: input_max.into(),
+                        output_max: output_max.into(),
+                        input_clipped,
+                        output_clipped,
                     });
                 }
             }

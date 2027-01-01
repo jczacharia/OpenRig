@@ -100,6 +100,7 @@ export component PluginRack inherits Rectangle {
     in property <int> strip-count;                  // parameters in the knob strip
     in property <bool> add-focused;                 // the encoder is on the add button
     in property <Levels> levels;
+    callback reset-max-levels();
     in property <bool> uses-file: false;
     in property <string> file-title: "";
     in property <string> file-label: "Model";
@@ -500,8 +501,11 @@ export component PluginRack inherits Rectangle {
                 spacing: Theme.space-sm;
 
                 LevelMeter {
-                    width: 200px;
+                    width: 314px;
                     levels: root.levels;
+                    reset-max => {
+                        root.reset-max-levels();
+                    }
                     stereo: root.stereo-mode;
                 }
                 Rectangle {

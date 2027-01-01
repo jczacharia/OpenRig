@@ -284,6 +284,12 @@ export struct Levels {
     right: float,
     clip-in: bool,
     clip-out: bool,
+    input-db: string,  // held peaks, "-12 dB"
+    output-db: string,
+    input-max: string, // highest peaks since the last reset, "-12.3 dB"
+    output-max: string,
+    input-clipped: bool, // the highest peak clipped
+    output-clipped: bool,
 }
 
 // One footswitch of the Live page, as the current mode uses it
