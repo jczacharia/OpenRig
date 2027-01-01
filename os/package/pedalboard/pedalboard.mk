@@ -126,8 +126,7 @@ $(eval $(cargo-package))
 # app built again, stripped as in the image, then images/app.raucb for the
 # system of the last image build. No root filesystem, images or system
 # update.
-.PHONY: pedalboard-app
-pedalboard-app: pedalboard-rebuild
+define PEDALBOARD_APP_CMDS
 	@test -f $(TARGET_DIR)/etc/pedalboard-release || \
 		{ echo "pedalboard-app: build the image first" >&2; exit 1; }
 	$(STRIPCMD) $(TARGET_DIR)/usr/bin/pedalboard
@@ -135,3 +134,39 @@ pedalboard-app: pedalboard-rebuild
 		TARGET_DIR=$(TARGET_DIR) HOST_DIR=$(HOST_DIR) \
 		$(BR2_EXTERNAL_PEDALBOARD_PATH)/board/common/make-bundle.sh \
 		$$(sed -n 's/^compatible=//p' $(TARGET_DIR)/etc/rauc/system.conf)
+endef
+
+.PHONY: pedalboard-app
+pedalboard-app: pedalboard-rebuild $(if $(filter y,$(PEDALBOARD_INCREMENTAL)),$(PEDALBOARD_DIR)/.app.mk)
+	$(PEDALBOARD_APP_CMDS)
+
+# Buildroot takes 6 s to read its own files, half of a quick build. So a
+# quick build leaves its commands, expanded, in a makefile of their own:
+# `make -C os app-<board>` runs that one until a file they come from changes
+# (os/Makefile). They are the steps of a rebuild in Buildroot's
+# package/pkg-generic.mk, then those above. Dated from the start of the
+# build: a file changed while it ran counts as newer.
+define PEDALBOARD_QUICK_CMDS
+	rsync -au --chmod=u=rwX,go=rX $(PEDALBOARD_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS) \
+		$(RSYNC_VCS_EXCLUSIONS) $(PEDALBOARD_OVERRIDE_SRCDIR)/ $(@D)
+$(foreach hook,$(PEDALBOARD_PRE_BUILD_HOOKS),$(call $(hook))$(sep))
+$(PEDALBOARD_BUILD_CMDS)
+$(PEDALBOARD_INSTALL_TARGET_CMDS)
+$(foreach hook,$(PEDALBOARD_POST_INSTALL_TARGET_HOOKS),$(call $(hook))$(sep))
+$(PEDALBOARD_APP_CMDS)
+endef
+
+define PEDALBOARD_QUICK_MK
+SHELL = $(SHELL)
+export LC_ALL = C
+export TZ = UTC
+.PHONY: app
+app:
+$(subst $$,$$$$,$(PEDALBOARD_QUICK_CMDS))
+endef
+
+.PHONY: $(PEDALBOARD_DIR)/.app.mk
+$(PEDALBOARD_DIR)/.app.mk: PKG = PEDALBOARD
+$(PEDALBOARD_DIR)/.app.mk: pedalboard-rebuild
+	$(file >$@,$(PEDALBOARD_QUICK_MK))
+	touch -r $(@D)/.stamp_rsynced $@

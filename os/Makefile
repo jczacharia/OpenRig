@@ -74,10 +74,22 @@ $(foreach b,$(BOARDS),$(eval $(call BOARD_TARGET,$(b))))
 # Try an app change (docs/OS.md): app-<board> builds the app again,
 # incrementally, and its app update for the system of the last image build;
 # install-app-<board> installs that update over SSH on the QEMU VM, or on
-# the pedalboard PEDAL (an SSH destination, e.g. root@openrig-1a2b.local)
+# the pedalboard PEDAL (an SSH destination, e.g. root@openrig-1a2b.local).
+# app-<board> runs the commands the last such build left (.app.mk, see
+# package/pedalboard/pedalboard.mk) without starting Buildroot, unless a
+# file they come from has changed since.
 PEDAL ?=
+APP_MK = $(OUTPUT)/$*/build/pedalboard-local/.app.mk
+APP_MK_SOURCES = $(OS_DIR)/Makefile $(OS_DIR)/external.mk $(OS_DIR)/Config.in \
+	$(OS_DIR)/package $(OUTPUT)/$*/.config
 app-%: $(OUTPUT)/%/.config
-	$(call BR_MAKE,$*) pedalboard-app PEDALBOARD_INCREMENTAL=y
+	@if [ -f $(APP_MK) ] && [ -z "$$(find $(APP_MK_SOURCES) -newer $(APP_MK))" ]; then \
+		echo "app-$*: build settings unchanged, Buildroot skipped"; \
+		umask 0022 && $(MAKE) -f $(APP_MK) app; \
+	else \
+		echo "app-$*: first quick build or changed build settings, through Buildroot"; \
+		$(call BR_MAKE,$*) pedalboard-app PEDALBOARD_INCREMENTAL=y; \
+	fi
 
 install-app-%:
 	$(OS_DIR)/install-app.sh $* $(PEDAL)

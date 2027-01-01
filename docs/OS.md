@@ -137,8 +137,12 @@ make -C os install-app-rpi5 PEDAL=root@openrig-1a2b.local
 
 `app-<board>` builds the app again, then `images/app.raucb` for the system
 of the last image build; nothing else of the image is touched. A one-line
-change takes about 15 s in Rust and 45 s in `ui/` for the Raspberry Pi 5 on a
-16-thread PC, against minutes for `rpi5-pedalboard-rebuild rpi5` and a new image. `install-app-<board>`
+change in Rust takes 6 to 10 s for the Raspberry Pi 5 on a 16-thread PC, one
+in `ui/` about 40 s (up to 90 s with new properties or callbacks), against
+minutes for `rpi5-pedalboard-rebuild rpi5` and a new image. Buildroot itself
+only starts when a build setting changed (`os/Makefile`, `os/package`, the
+board's configuration): otherwise the commands it left at the last quick
+build run on their own. `install-app-<board>`
 sends the bundle over SSH (`SSH="ssh -i key"` for another key), installs it
 and restarts the app, which then runs the new build as a trial, like any app
 update.

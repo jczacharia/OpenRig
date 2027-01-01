@@ -106,8 +106,10 @@ Suggested title: `fix(os): app updates over SSH, and faster builds`
   everything.
 - Slint's part of a development build takes about 1 second instead of 70, and of a pedal build 2
   instead of 10. The first build is longer.
-- After a one-line change, `just os-deploy` builds the app in about 15 seconds (Rust) or 45 seconds
-  (a page) instead of 3 minutes (16-thread PC).
+- After a one-line change, `just os-deploy` builds the app in 6 to 10 seconds (Rust) or about
+  40 seconds (a page; up to 90 with new properties or callbacks) instead of 3 minutes
+  (16-thread PC).
+  - Buildroot, which takes 6 seconds to start, is skipped while no build setting changed.
   - The screens are a crate of their own (`crates/openrig-ui`), so a Rust change no longer compiles
     them again.
   - The pedal's app is linked with lld, which comes with Rust.
